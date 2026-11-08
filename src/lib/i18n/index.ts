@@ -63,7 +63,7 @@ export function parseRuby(text: string): RubyPart[] {
   for (const m of text.matchAll(RUBY_RE)) {
     const i = m.index ?? 0;
     if (i > last) parts.push({ base: text.slice(last, i) });
-    parts.push({ base: m[1], ruby: m[2] });
+    parts.push({ base: m[1] ?? "", ruby: m[2] ?? "" });
     last = i + m[0].length;
   }
   if (last < text.length) parts.push({ base: text.slice(last) });
