@@ -1,9 +1,11 @@
-import type { DictKey } from "./i18n";
+import type { TKey } from "./i18n/extra";
 
 /** Text that is either a dictionary key (seed data) or what a user typed. */
-export type LocText = { k: DictKey } | { raw: string };
+export type LocText = { k: TKey } | { raw: string };
 
 export const CATEGORIES = [
+  "electronics",
+  "card",
   "stationery",
   "clothing",
   "bottle",
@@ -40,6 +42,13 @@ export type Item = {
   handwriting?: string;
   status: ItemStatus;
   mine?: boolean;
+  /** No owner name: shown on the "Whose is this?" board. */
+  whose?: boolean;
+  /** Wallet, phone, ID etc.: photo is blurred and pickup needs a question. */
+  valuable?: boolean;
+  quiz?: string;
+  claims: number;
+  claimedByMe?: boolean;
   comments: Comment[];
 };
 
@@ -52,6 +61,8 @@ export type Notice = {
   date: string;
   read: boolean;
 };
+
+export type HandSample = { id: string; name: string; image: string };
 
 export type TextSize = "s" | "m" | "l";
 export const TEXT_SIZE_PX: Record<TextSize, number> = { s: 14, m: 16, l: 19 };
