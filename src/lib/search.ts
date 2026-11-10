@@ -1,4 +1,5 @@
 import { lookupAll } from "./i18n/lookup";
+import type { TKey } from "./i18n/extra";
 import type { Item, LocText } from "./types";
 
 export const FILTERS = ["all", "found", "lost", "whose", "valuable"] as const;
@@ -24,7 +25,7 @@ function haystack(item: Item): string {
     ...variants(item.title),
     ...variants(item.place),
     ...variants(item.note),
-    ...variants({ k: `cat_${item.category}` as never }),
+    ...variants({ k: `cat_${item.category}` as TKey }),
     item.handwriting ?? "",
   ];
   return normalize(parts.join(" "));
