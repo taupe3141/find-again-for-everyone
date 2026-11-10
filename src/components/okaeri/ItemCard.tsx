@@ -10,7 +10,7 @@ export function ItemCard({ item }: { item: Item }) {
     <Link
       to="/items/$id"
       params={{ id: item.id }}
-      className="group card-soft flex flex-col overflow-hidden transition-transform hover:-translate-y-0.5"
+      className="group card-soft flex w-full flex-col overflow-hidden transition-transform hover:-translate-y-0.5"
     >
       <div className="relative">
         <ItemImage item={item} className="aspect-[4/3]" />
