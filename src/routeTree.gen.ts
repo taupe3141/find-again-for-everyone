@@ -10,33 +10,128 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as HandwritingRouteImport } from './routes/handwriting'
+import { Route as NoticesRouteImport } from './routes/notices'
+import { Route as PostRouteImport } from './routes/post'
+import { Route as SearchRouteImport } from './routes/search'
+import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as WhoseRouteImport } from './routes/whose'
+import { Route as ItemsIdRouteImport } from './routes/items.$id'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const HandwritingRoute = HandwritingRouteImport.update({
+  id: '/handwriting',
+  path: '/handwriting',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NoticesRoute = NoticesRouteImport.update({
+  id: '/notices',
+  path: '/notices',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PostRoute = PostRouteImport.update({
+  id: '/post',
+  path: '/post',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SearchRoute = SearchRouteImport.update({
+  id: '/search',
+  path: '/search',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SettingsRoute = SettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WhoseRoute = WhoseRouteImport.update({
+  id: '/whose',
+  path: '/whose',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ItemsIdRoute = ItemsIdRouteImport.update({
+  id: '/items/$id',
+  path: '/items/$id',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/handwriting': typeof HandwritingRoute
+  '/notices': typeof NoticesRoute
+  '/post': typeof PostRoute
+  '/search': typeof SearchRoute
+  '/settings': typeof SettingsRoute
+  '/whose': typeof WhoseRoute
+  '/items/$id': typeof ItemsIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/handwriting': typeof HandwritingRoute
+  '/notices': typeof NoticesRoute
+  '/post': typeof PostRoute
+  '/search': typeof SearchRoute
+  '/settings': typeof SettingsRoute
+  '/whose': typeof WhoseRoute
+  '/items/$id': typeof ItemsIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/handwriting': typeof HandwritingRoute
+  '/notices': typeof NoticesRoute
+  '/post': typeof PostRoute
+  '/search': typeof SearchRoute
+  '/settings': typeof SettingsRoute
+  '/whose': typeof WhoseRoute
+  '/items/$id': typeof ItemsIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/handwriting'
+    | '/notices'
+    | '/post'
+    | '/search'
+    | '/settings'
+    | '/whose'
+    | '/items/$id'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/handwriting'
+    | '/notices'
+    | '/post'
+    | '/search'
+    | '/settings'
+    | '/whose'
+    | '/items/$id'
+  id:
+    | '__root__'
+    | '/'
+    | '/handwriting'
+    | '/notices'
+    | '/post'
+    | '/search'
+    | '/settings'
+    | '/whose'
+    | '/items/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  HandwritingRoute: typeof HandwritingRoute
+  NoticesRoute: typeof NoticesRoute
+  PostRoute: typeof PostRoute
+  SearchRoute: typeof SearchRoute
+  SettingsRoute: typeof SettingsRoute
+  WhoseRoute: typeof WhoseRoute
+  ItemsIdRoute: typeof ItemsIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +143,67 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/handwriting': {
+      id: '/handwriting'
+      path: '/handwriting'
+      fullPath: '/handwriting'
+      preLoaderRoute: typeof HandwritingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/notices': {
+      id: '/notices'
+      path: '/notices'
+      fullPath: '/notices'
+      preLoaderRoute: typeof NoticesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/post': {
+      id: '/post'
+      path: '/post'
+      fullPath: '/post'
+      preLoaderRoute: typeof PostRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/search': {
+      id: '/search'
+      path: '/search'
+      fullPath: '/search'
+      preLoaderRoute: typeof SearchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/settings': {
+      id: '/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/whose': {
+      id: '/whose'
+      path: '/whose'
+      fullPath: '/whose'
+      preLoaderRoute: typeof WhoseRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/items/$id': {
+      id: '/items/$id'
+      path: '/items/$id'
+      fullPath: '/items/$id'
+      preLoaderRoute: typeof ItemsIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  HandwritingRoute: HandwritingRoute,
+  NoticesRoute: NoticesRoute,
+  PostRoute: PostRoute,
+  SearchRoute: SearchRoute,
+  SettingsRoute: SettingsRoute,
+  WhoseRoute: WhoseRoute,
+  ItemsIdRoute: ItemsIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

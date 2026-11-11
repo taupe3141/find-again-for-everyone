@@ -128,7 +128,7 @@ export function ItemImage({ item, className }: { item: Item; className?: string 
   );
 }
 
-export function KaeruSays({ k, className, children }: { k: TKey; className?: string; children?: ReactNode }) {
+export function KaeruSays({ k, className, children }: { k: TKey; className?: string | undefined; children?: ReactNode }) {
   return (
     <div className={cn("flex items-end gap-3", className)}>
       <img src={kaeru} alt="" width={72} height={72} className="size-16 shrink-0 sm:size-[4.5rem]" />
@@ -145,7 +145,7 @@ export function KaeruSays({ k, className, children }: { k: TKey; className?: str
   );
 }
 
-export function PageTitle({ k, desc, icon: Icon }: { k: TKey; desc?: TKey; icon?: LucideIcon }) {
+export function PageTitle({ k, desc, icon: Icon }: { k: TKey; desc?: TKey | undefined; icon?: LucideIcon | undefined }) {
   return (
     <header className="mb-5">
       <h1 className="flex items-center gap-2 text-2xl text-ink">
@@ -170,7 +170,7 @@ export function Chip({
   active: boolean;
   onClick: () => void;
   children: ReactNode;
-  icon?: LucideIcon;
+  icon?: LucideIcon | undefined;
 }) {
   return (
     <button

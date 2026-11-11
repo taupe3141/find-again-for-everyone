@@ -37,18 +37,18 @@ export type Item = {
   place: LocText;
   note: LocText;
   date: string;
-  imageKey?: string;
-  imageData?: string;
-  handwriting?: string;
+  imageKey?: string | undefined;
+  imageData?: string | undefined;
+  handwriting?: string | undefined;
   status: ItemStatus;
-  mine?: boolean;
+  mine?: boolean | undefined;
   /** No owner name: shown on the "Whose is this?" board. */
-  whose?: boolean;
+  whose?: boolean | undefined;
   /** Wallet, phone, ID etc.: photo is blurred and pickup needs a question. */
-  valuable?: boolean;
-  quiz?: string;
+  valuable?: boolean | undefined;
+  quiz?: string | undefined;
   claims: number;
-  claimedByMe?: boolean;
+  claimedByMe?: boolean | undefined;
   comments: Comment[];
 };
 
@@ -57,7 +57,7 @@ export type NoticeType = "match" | "deadline" | "comment" | "claim" | "posted";
 export type Notice = {
   id: string;
   type: NoticeType;
-  itemId?: string;
+  itemId?: string | undefined;
   date: string;
   read: boolean;
 };

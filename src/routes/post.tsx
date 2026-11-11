@@ -1,0 +1,231 @@
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
+import { Camera, Check, HelpCircle, Loader2, Megaphone, PackageSearch, Shield, Sparkles } from "lucide-react";
+import { useRef, useState } from "react";
+import { toast } from "sonner";
+import { CATEGORY_ICON, Chip, KaeruSays, PageTitle } from "@/components/okaeri/bits";
+import { Switch } from "@/components/ui/switch";
+import { analyzePhoto } from "@/lib/ai.functions";
+import { Tx, useApp } from "@/lib/app-state";
+import type { TKey } from "@/lib/i18n/extra";
+import { fileToDataUrl } from "@/lib/image";
+import { CATEGORIES, PLACES, type Category, type ItemKind, type LocText } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+export const Route = createFileRoute("/post")({
+  validateSearch: (s: Record<string, unknown>): { kind?: ItemKind | undefined } => ({
+    kind: s["kind"] === "lost" || s["kind"] === "found" ? s["kind"] : undefined,
+  }),
+  head: () => ({
+    meta: [
+      { title: "発信する — OKAERI" },
+      { name: "description", content: "なくした時は捜索願、見つけた時は写真と場所を送信。写真からAIが特徴を自動入力。" },
+      { property: "og:title", content: "発信する — OKAERI" },
+      { property: "og:description", content: "捜索願を出す・見つけた物を届ける。写真からAIが自動入力。" },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+    ],
+  }),
+  component: PostPage,
+});
+
+const OTHER = "__other";
+
+function Label({ k, optional, htmlFor }: { k: TKey; optional?: boolean; htmlFor?: string }) {
+  return (
+    <label htmlFor={htmlFor} className="mb-1.5 flex items-center gap-2 text-sm font-bold text-ink">
+      <Tx k={k} />
+      {optional && <span className="text-xs font-normal text-muted-foreground"><Tx k="post_optional" /></span>}
+    </label>
+  );
+}
+
+function PostPage() {
+  const { kind: initialKind } = Route.useSearch();
+  const navigate = useNavigate();
+  const { addItem, ts, settings } = useApp();
+  const analyze = useServerFn(analyzePhoto);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const [kind, setKind] = useState<ItemKind>(initialKind ?? "found");
+  const [photo, setPhoto] = useState<string>();
+  const [title, setTitle] = useState("");
+  const [category, setCategory] = useState<Category>("other");
+  const [place, setPlace] = useState<string>("");
+  const [placeOther, setPlaceOther] = useState("");
+  const [note, setNote] = useState("");
+  const [whose, setWhose] = useState(false);
+  const [valuable, setValuable] = useState(false);
+  const [quiz, setQuiz] = useState("");
+  const [ai, setAi] = useState<"idle" | "busy" | "done">("idle");
+  const [tried, setTried] = useState(false);
+
+  const lost = kind === "lost";
+  const placeText = place === OTHER ? placeOther.trim() : place;
+  const valid = title.trim() && placeText;
+
+  const runAi = async (image: string) => {
+    setAi("busy");
+    try {
+      const { result } = await analyze({ data: { image, lang: settings.lang } });
+      if (!result) throw new Error("no result");
+      setTitle(result.title);
+      setCategory(result.category as Category);
+      setNote(result.note);
+      if (!lost) setValuable(result.valuable);
+      setAi("done");
+      toast.success(ts("ai_done"));
+    } catch {
+      setAi("idle");
+      toast.error(ts("ai_error"));
+    }
+  };
+
+  const onFile = async (f: File | undefined) => {
+    if (!f) return;
+    const url = await fileToDataUrl(f, 900, 0.75);
+    setPhoto(url);
+    setAi("idle");
+  };
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    setTried(true);
+    if (!valid) return;
+    const placeLoc: LocText = place === OTHER ? { raw: placeOther.trim() } : { k: place as (typeof PLACES)[number] };
+    const id = addItem({
+      kind,
+      title: { raw: title.trim() },
+      category,
+      place: placeLoc,
+      note: { raw: note.trim() || "—" },
+      imageData: photo,
+      whose: !lost && whose ? true : undefined,
+      valuable: !lost && valuable ? true : undefined,
+      quiz: !lost && valuable && quiz.trim() ? quiz.trim() : undefined,
+    });
+    toast.success(ts(lost ? "post_doneLost" : "post_doneFound"));
+    navigate({ to: "/items/$id", params: { id } });
+  };
+
+  const inputCls = "w-full rounded-xl border border-input bg-card px-3.5 py-2.5 text-base outline-none focus:border-primary";
+
+  return (
+    <div className="mx-auto max-w-2xl">
+      <PageTitle k="post_title" desc="post_desc" />
+
+      <div role="tablist" className="grid grid-cols-2 gap-1 rounded-2xl bg-muted p-1">
+        {(["lost", "found"] as const).map((k) => {
+          const Icon = k === "lost" ? Megaphone : PackageSearch;
+          const on = kind === k;
+          return (
+            <button
+              key={k}
+              type="button"
+              role="tab"
+              aria-selected={on}
+              onClick={() => setKind(k)}
+              className={cn(
+                "flex items-center justify-center gap-2 rounded-xl py-2.5 font-bold transition-colors",
+                on ? (k === "lost" ? "bg-lost text-primary-foreground shadow-soft" : "bg-found-strong text-primary-foreground shadow-soft") : "text-muted-foreground hover:text-ink",
+              )}
+            >
+              <Icon className="size-5" aria-hidden />
+              <Tx k={k === "lost" ? "post_lostTab" : "post_foundTab"} />
+            </button>
+          );
+        })}
+      </div>
+
+      <form onSubmit={submit} className="mt-5 space-y-5" noValidate>
+        <div>
+          <Label k="post_photo" optional={lost} />
+          <input ref={fileRef} type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => onFile(e.target.files?.[0])} aria-label={ts("post_photoHint")} />
+          {photo ? (
+            <div className="card-soft overflow-hidden">
+              <img src={photo} alt="" className="max-h-72 w-full object-contain bg-muted" />
+              <div className="flex flex-wrap gap-2 p-3">
+                <button type="button" onClick={() => runAi(photo)} disabled={ai === "busy"} className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-ink px-4 py-2.5 text-sm font-bold text-primary-foreground disabled:opacity-60">
+                  {ai === "busy" ? <Loader2 className="size-4 animate-spin" aria-hidden /> : ai === "done" ? <Check className="size-4" aria-hidden /> : <Sparkles className="size-4 text-accent" aria-hidden />}
+                  <Tx k={ai === "busy" ? "ai_filling" : ai === "done" ? "ai_done" : "ai_fill"} />
+                </button>
+                <button type="button" onClick={() => fileRef.current?.click()} className="rounded-full border border-border px-4 py-2.5 text-sm font-bold text-ink hover:bg-muted">
+                  <Tx k="post_photoChange" />
+                </button>
+              </div>
+            </div>
+          ) : (
+            <button type="button" onClick={() => fileRef.current?.click()} className="flex w-full flex-col items-center gap-2 rounded-2xl border-2 border-dashed border-input bg-card px-4 py-8 text-muted-foreground hover:border-primary hover:text-primary">
+              <Camera className="size-9" aria-hidden />
+              <span className="text-sm font-bold"><Tx k="post_photoHint" /></span>
+              <span className="flex items-center gap-1 text-xs"><Sparkles className="size-3.5 text-accent" aria-hidden /><Tx k="kaeru_post" /></span>
+            </button>
+          )}
+        </div>
+
+        <div>
+          <Label k="post_name" htmlFor="title" />
+          <input id="title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={40} placeholder={ts("post_namePh")} className={cn(inputCls, tried && !title.trim() && "border-destructive")} />
+          {tried && !title.trim() && <p className="mt-1 text-xs font-bold text-destructive"><Tx k="post_required" /></p>}
+        </div>
+
+        <div>
+          <Label k="post_cat" />
+          <div className="flex flex-wrap gap-2">
+            {CATEGORIES.map((c) => (
+              <Chip key={c} active={category === c} icon={CATEGORY_ICON[c]} onClick={() => setCategory(c)}>
+                <Tx k={`cat_${c}` as TKey} />
+              </Chip>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <Label k={lost ? "post_placeLost" : "post_placeFound"} />
+          <div className="flex flex-wrap gap-2">
+            {PLACES.map((p) => (
+              <Chip key={p} active={place === p} onClick={() => setPlace(p)}><Tx k={p} /></Chip>
+            ))}
+            <Chip active={place === OTHER} onClick={() => setPlace(OTHER)}><Tx k="post_placeOther" /></Chip>
+          </div>
+          {place === OTHER && (
+            <input value={placeOther} onChange={(e) => setPlaceOther(e.target.value)} maxLength={40} aria-label={ts("post_placeOther")} className={cn(inputCls, "mt-2")} autoFocus />
+          )}
+          {tried && !placeText && <p className="mt-1 text-xs font-bold text-destructive"><Tx k="post_required" /></p>}
+        </div>
+
+        <div>
+          <Label k="post_note" optional htmlFor="note" />
+          <textarea id="note" value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={200} placeholder={ts(lost ? "post_notePhLost" : "post_notePhFound")} className={cn(inputCls, "resize-none")} />
+        </div>
+
+        {!lost && (
+          <div className="space-y-2">
+            <label className="flex items-center justify-between gap-3 rounded-xl bg-sky-soft px-4 py-3">
+              <span className="flex items-center gap-2 text-sm font-bold text-ink"><HelpCircle className="size-5 shrink-0" aria-hidden /><Tx k="whose_ask" /></span>
+              <Switch checked={whose} onCheckedChange={setWhose} />
+            </label>
+            <label className="flex items-center justify-between gap-3 rounded-xl bg-accent-soft px-4 py-3">
+              <span className="flex items-center gap-2 text-sm font-bold text-ink"><Shield className="size-5 shrink-0" aria-hidden /><Tx k="filter_valuable" /></span>
+              <Switch checked={valuable} onCheckedChange={setValuable} />
+            </label>
+            {valuable && (
+              <div className="rounded-xl border border-accent bg-card p-3">
+                <Label k="quiz_label" optional htmlFor="quiz" />
+                <input id="quiz" value={quiz} onChange={(e) => setQuiz(e.target.value)} maxLength={60} placeholder={ts("quiz_ph")} className={inputCls} />
+                <p className="mt-1 text-xs text-muted-foreground"><Tx k="valuable_desc" /></p>
+              </div>
+            )}
+          </div>
+        )}
+
+        <button type="submit" className={cn("flex w-full flex-col items-center rounded-2xl px-5 py-3.5 font-bold text-primary-foreground shadow-soft transition hover:brightness-95", lost ? "bg-lost" : "bg-found-strong")}>
+          <span className="text-lg"><Tx k={lost ? "post_submitLost" : "post_submitFound"} /></span>
+          {lost && <span className="text-xs opacity-90"><Tx k="post_submitLostSub" /></span>}
+        </button>
+      </form>
+
+      <KaeruSays k={lost ? "wt_3b" : "kaeru_post"} className="mt-8" />
+    </div>
+  );
+}
