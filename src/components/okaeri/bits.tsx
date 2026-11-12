@@ -114,7 +114,7 @@ export function ItemImage({ item, className }: { item: Item; className?: string 
         </div>
       ) : (
         <div className={cn("flex h-full w-full items-center justify-center", item.kind === "lost" ? "bg-lost-soft" : "bg-found-soft")}>
-          <Icon className={cn("size-12", item.kind === "lost" ? "text-lost-strong" : "text-found-strong")} aria-hidden />
+          {!item.valuable && <Icon className={cn("size-12", item.kind === "lost" ? "text-lost-strong" : "text-found-strong")} aria-hidden />}
         </div>
       )}
       {item.valuable && (

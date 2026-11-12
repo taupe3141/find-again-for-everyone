@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+- All UI text comes from `src/lib/i18n` (ja source with `{漢字|かんじ}` furigana markup, other languages fall back to English); render via `Tx`/`Rt` from `src/lib/app-state.tsx` so furigana toggles work.
+- Prototype data (posts, comments, notices, handwriting samples, settings) lives in localStorage via `AppProvider`; read it only after hydration to avoid SSR mismatches.
+- AI features (photo auto-fill, handwriting match) run in `src/lib/ai.functions.ts` server functions through the Lovable AI Gateway SDK; never call models from the browser.
+- Search logic is pure in `src/lib/search.ts` (normalizes kana/width, searches every language + furigana readings) and is covered by `search.test.ts`.
