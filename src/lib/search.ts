@@ -15,7 +15,7 @@ export function normalize(s: string): string {
     .replace(/[\u30a1-\u30f6]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
 }
 
-function variants(t: LocText): string[] {
+export function variants(t: LocText): string[] {
   if ("raw" in t) return [t.raw];
   return lookupAll(t.k).flatMap((s) => [s.replace(RUBY_RE, "$1"), s.replace(RUBY_RE, "$2")]);
 }

@@ -27,7 +27,14 @@ export type Comment = {
   text: LocText;
   by: "me" | "friend";
   date: string;
+  author?: Person | undefined;
+  at?: number | undefined;
+  hidden?: boolean | undefined;
 };
+
+export type Role = "student" | "teacher";
+/** A logged-in person. Prototype login: class + name, no password for students. */
+export type Person = { id: string; name: string; cls: string; role: Role };
 
 export type Item = {
   id: string;
@@ -50,9 +57,19 @@ export type Item = {
   claims: number;
   claimedByMe?: boolean | undefined;
   comments: Comment[];
+  /** Teacher-only fields. */
+  finder?: Person | undefined;
+  /** Who posted a lost request. */
+  ownerId?: string | undefined;
+  quizAnswer?: string | undefined;
+  shelf?: string | undefined;
+  claimants?: Person[] | undefined;
+  returnedTo?: Person | undefined;
+  returnedOn?: string | undefined;
+  matchScore?: number | undefined;
 };
 
-export type NoticeType = "match" | "deadline" | "comment" | "claim" | "posted";
+export type NoticeType = "match" | "matchFound" | "deadline" | "comment" | "claim" | "posted";
 
 export type Notice = {
   id: string;
@@ -60,6 +77,9 @@ export type Notice = {
   itemId?: string | undefined;
   date: string;
   read: boolean;
+  /** Who should see it; missing = everyone (seed notices). */
+  to?: string | undefined;
+  score?: number | undefined;
 };
 
 export type HandSample = { id: string; name: string; image: string };

@@ -2,8 +2,10 @@ import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, u
 import { fill, isLang, LANG_LOCALE, LANGS, parseRuby, stripRuby, type Lang } from "./i18n";
 import type { TKey } from "./i18n/extra";
 import { lookup } from "./i18n/lookup";
+import { findMatches } from "./matching";
+import { checkComment, type ModResult } from "./moderation";
 import { makeSeedItems, makeSeedNotices } from "./seed";
-import { TEXT_SIZE_PX, type HandSample, type Item, type LocText, type Notice, type NoticeType, type TextSize } from "./types";
+import { TEXT_SIZE_PX, type HandSample, type Item, type LocText, type Notice, type NoticeType, type Person, type TextSize } from "./types";
 
 export type Settings = { lang: Lang; size: TextSize; furigana: boolean; guideSeen: boolean };
 const DEFAULT_SETTINGS: Settings = { lang: "ja", size: "m", furigana: false, guideSeen: false };
@@ -13,6 +15,7 @@ const K = {
   notices: "okaeri.notices.v2",
   samples: "okaeri.samples.v1",
   settings: "okaeri.settings.v1",
+  user: "okaeri.user.v1",
 };
 
 function load<T>(key: string): T | null {
@@ -42,6 +45,13 @@ type Ctx = {
   notices: Notice[];
   samples: HandSample[];
   settings: Settings;
+  user: Person | null;
+  isTeacher: boolean;
+  login: (p: Omit<Person, "id">) => void;
+  logout: () => void;
+  setShelf: (itemId: string, shelf: string) => void;
+  markReturned: (itemId: string, to: Person) => void;
+  setCommentHidden: (itemId: string, commentId: string, hidden: boolean) => void;
   furiganaOn: boolean;
   locale: string;
   /** String with furigana markup, variables filled. */
@@ -52,7 +62,7 @@ type Ctx = {
   fmtDate: (d: string | Date, opts?: Intl.DateTimeFormatOptions) => string;
   updateSettings: (p: Partial<Settings>) => void;
   addItem: (n: NewItem) => string;
-  addComment: (itemId: string, text: string) => void;
+  addComment: (itemId: string, text: string) => ModResult;
   toggleClaim: (itemId: string) => boolean;
   markAllRead: () => void;
   markRead: (id: string) => void;
@@ -68,6 +78,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [notices, setNotices] = useState<Notice[]>(makeSeedNotices);
   const [samples, setSamples] = useState<HandSample[]>([]);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
+  const [user, setUser] = useState<Person | null>(null);
 
   useEffect(() => {
     const i = load<Item[]>(K.items);
@@ -77,6 +88,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (i) setItems(i);
     if (n) setNotices(n);
     if (s) setSamples(s);
+    const u = load<Person>(K.user);
+    if (u) setUser(u);
     if (st) {
       setSettings({ ...DEFAULT_SETTINGS, ...st, lang: isLang(st.lang) ? st.lang : "ja" });
     } else {
@@ -91,6 +104,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => { if (hydrated) save(K.notices, notices); }, [hydrated, notices]);
   useEffect(() => { if (hydrated) save(K.samples, samples); }, [hydrated, samples]);
   useEffect(() => { if (hydrated) save(K.settings, settings); }, [hydrated, settings]);
+  useEffect(() => {
+    if (!hydrated) return;
+    if (user) save(K.user, user);
+    else localStorage.removeItem(K.user);
+  }, [hydrated, user]);
 
   const furiganaOn = settings.lang === "ja" && settings.furigana;
 
@@ -101,9 +119,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
     html.classList.toggle("furigana", furiganaOn);
   }, [settings.size, settings.lang, furiganaOn]);
 
-  const pushNotice = useCallback((type: NoticeType, itemId?: string) => {
-    setNotices((p) => [{ id: uid(), type, itemId, date: today(), read: false }, ...p]);
+  const pushNotice = useCallback((type: NoticeType, itemId?: string, to?: string, score?: number) => {
+    setNotices((p) => [{ id: uid(), type, itemId, date: today(), read: false, to, score }, ...p]);
   }, []);
+  const patch = (id: string, f: (i: Item) => Item) => setItems((p) => p.map((x) => (x.id === id ? f(x) : x)));
 
   const value = useMemo<Ctx>(() => {
     const lang = settings.lang;
@@ -113,8 +132,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return {
       hydrated,
       items,
-      notices,
+      notices: notices.filter((n) => !n.to || n.to === user?.id),
       samples,
+      user,
+      isTeacher: user?.role === "teacher",
+      login: (p) => setUser({ ...p, id: `${p.role}:${p.cls}:${p.name}` }),
+      logout: () => setUser(null),
+      setShelf: (id, shelf) => patch(id, (i) => ({ ...i, shelf })),
+      markReturned: (id, to) => patch(id, (i) => ({ ...i, status: "returned", returnedTo: to, returnedOn: today() })),
+      setCommentHidden: (id, cid, hidden) =>
+        patch(id, (i) => ({ ...i, comments: i.comments.map((c) => (c.id === cid ? { ...c, hidden } : c)) })),
       settings,
       furiganaOn,
       locale,
@@ -132,27 +159,51 @@ export function AppProvider({ children }: { children: ReactNode }) {
           date: today(),
           status: n.kind === "found" ? "storing" : "searching",
           mine: n.kind === "lost" ? true : n.mine,
+          finder: n.kind === "found" ? (user ?? undefined) : undefined,
+          ownerId: n.kind === "lost" ? user?.id : undefined,
           claims: 0,
           comments: [],
         };
         setItems((p) => [item, ...p]);
-        pushNotice("posted", id);
+        pushNotice("posted", id, user?.id);
+        // Tell both sides when a lost request and a found item look alike.
+        for (const m of findMatches(item, items)) {
+          if (item.kind === "found") {
+            // The person who lost it hears that something similar arrived.
+            pushNotice("match", id, m.item.ownerId, m.score);
+          } else {
+            pushNotice("match", m.item.id, user?.id, m.score);
+            if (m.item.finder) pushNotice("matchFound", id, m.item.finder.id, m.score);
+          }
+        }
         return id;
       },
-      addComment: (itemId, text) =>
-        setItems((p) =>
-          p.map((it) =>
-            it.id === itemId
-              ? { ...it, comments: [...it.comments, { id: uid(), text: { raw: text }, by: "me", date: today() }] }
-              : it,
-          ),
-        ),
+      addComment: (itemId, text) => {
+        const now = Date.now();
+        const mine = items.flatMap((i) => i.comments).filter((c) => c.author && c.author.id === user?.id && c.at);
+        const res = checkComment(text, mine.map((c) => ({ text: "raw" in c.text ? c.text.raw : "", at: c.at ?? 0 })), now);
+        if (res !== "ok") return res;
+        patch(itemId, (it) => ({
+          ...it,
+          comments: [...it.comments, { id: uid(), text: { raw: text }, by: "me", date: today(), at: now, author: user ?? undefined }],
+        }));
+        return res;
+      },
       toggleClaim: (itemId) => {
         const it = items.find((x) => x.id === itemId);
         const next = !it?.claimedByMe;
         setItems((p) =>
           p.map((x) =>
-            x.id === itemId ? { ...x, claimedByMe: next, claims: Math.max(0, x.claims + (next ? 1 : -1)) } : x,
+            x.id === itemId
+              ? {
+                  ...x,
+                  claimedByMe: next,
+                  claims: Math.max(0, x.claims + (next ? 1 : -1)),
+                  claimants: next && user
+                    ? [...(x.claimants ?? []).filter((c) => c.id !== user.id), user]
+                    : (x.claimants ?? []).filter((c) => c.id !== user?.id),
+                }
+              : x,
           ),
         );
         if (next) pushNotice("claim", itemId);
@@ -163,7 +214,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       addSample: (name, image) => setSamples((p) => [{ id: uid(), name, image }, ...p]),
       removeSample: (id) => setSamples((p) => p.filter((s) => s.id !== id)),
     };
-  }, [hydrated, items, notices, samples, settings, furiganaOn, pushNotice]);
+  }, [hydrated, items, notices, samples, settings, user, furiganaOn, pushNotice]);
 
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }
