@@ -15,6 +15,7 @@ import { Route as NoticesRouteImport } from './routes/notices'
 import { Route as PostRouteImport } from './routes/post'
 import { Route as SearchRouteImport } from './routes/search'
 import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as StaffRouteImport } from './routes/staff'
 import { Route as WhoseRouteImport } from './routes/whose'
 import { Route as ItemsIdRouteImport } from './routes/items.$id'
 
@@ -48,6 +49,11 @@ const SettingsRoute = SettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StaffRoute = StaffRouteImport.update({
+  id: '/staff',
+  path: '/staff',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const WhoseRoute = WhoseRouteImport.update({
   id: '/whose',
   path: '/whose',
@@ -66,6 +72,7 @@ export interface FileRoutesByFullPath {
   '/post': typeof PostRoute
   '/search': typeof SearchRoute
   '/settings': typeof SettingsRoute
+  '/staff': typeof StaffRoute
   '/whose': typeof WhoseRoute
   '/items/$id': typeof ItemsIdRoute
 }
@@ -76,6 +83,7 @@ export interface FileRoutesByTo {
   '/post': typeof PostRoute
   '/search': typeof SearchRoute
   '/settings': typeof SettingsRoute
+  '/staff': typeof StaffRoute
   '/whose': typeof WhoseRoute
   '/items/$id': typeof ItemsIdRoute
 }
@@ -87,6 +95,7 @@ export interface FileRoutesById {
   '/post': typeof PostRoute
   '/search': typeof SearchRoute
   '/settings': typeof SettingsRoute
+  '/staff': typeof StaffRoute
   '/whose': typeof WhoseRoute
   '/items/$id': typeof ItemsIdRoute
 }
@@ -99,6 +108,7 @@ export interface FileRouteTypes {
     | '/post'
     | '/search'
     | '/settings'
+    | '/staff'
     | '/whose'
     | '/items/$id'
   fileRoutesByTo: FileRoutesByTo
@@ -109,6 +119,7 @@ export interface FileRouteTypes {
     | '/post'
     | '/search'
     | '/settings'
+    | '/staff'
     | '/whose'
     | '/items/$id'
   id:
@@ -119,6 +130,7 @@ export interface FileRouteTypes {
     | '/post'
     | '/search'
     | '/settings'
+    | '/staff'
     | '/whose'
     | '/items/$id'
   fileRoutesById: FileRoutesById
@@ -130,6 +142,7 @@ export interface RootRouteChildren {
   PostRoute: typeof PostRoute
   SearchRoute: typeof SearchRoute
   SettingsRoute: typeof SettingsRoute
+  StaffRoute: typeof StaffRoute
   WhoseRoute: typeof WhoseRoute
   ItemsIdRoute: typeof ItemsIdRoute
 }
@@ -178,6 +191,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/staff': {
+      id: '/staff'
+      path: '/staff'
+      fullPath: '/staff'
+      preLoaderRoute: typeof StaffRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/whose': {
       id: '/whose'
       path: '/whose'
@@ -202,6 +222,7 @@ const rootRouteChildren: RootRouteChildren = {
   PostRoute: PostRoute,
   SearchRoute: SearchRoute,
   SettingsRoute: SettingsRoute,
+  StaffRoute: StaffRoute,
   WhoseRoute: WhoseRoute,
   ItemsIdRoute: ItemsIdRoute,
 }

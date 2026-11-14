@@ -9,6 +9,7 @@ import { analyzePhoto } from "@/lib/ai.functions";
 import { Tx, useApp } from "@/lib/app-state";
 import type { TKey } from "@/lib/i18n/extra";
 import { fileToDataUrl } from "@/lib/image";
+import { CLASSROOMS } from "@/lib/classrooms";
 import { CATEGORIES, PLACES, type Category, type ItemKind, type LocText } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -43,7 +44,7 @@ function Label({ k, optional, htmlFor }: { k: TKey; optional?: boolean; htmlFor?
 function PostPage() {
   const { kind: initialKind } = Route.useSearch();
   const navigate = useNavigate();
-  const { addItem, ts, settings } = useApp();
+  const { addItem, ts, settings, user } = useApp();
   const analyze = useServerFn(analyzePhoto);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -57,6 +58,7 @@ function PostPage() {
   const [whose, setWhose] = useState(false);
   const [valuable, setValuable] = useState(false);
   const [quiz, setQuiz] = useState("");
+  const [quizAnswer, setQuizAnswer] = useState("");
   const [ai, setAi] = useState<"idle" | "busy" | "done">("idle");
   const [tried, setTried] = useState(false);
 
@@ -92,7 +94,7 @@ function PostPage() {
     e.preventDefault();
     setTried(true);
     if (!valid) return;
-    const placeLoc: LocText = place === OTHER ? { raw: placeOther.trim() } : { k: place as (typeof PLACES)[number] };
+    const placeLoc: LocText = place === OTHER ? { raw: placeOther.trim() } : CLASSROOMS.includes(place) ? { raw: place } : { k: place as (typeof PLACES)[number] };
     const id = addItem({
       kind,
       title: { raw: title.trim() },
@@ -103,6 +105,7 @@ function PostPage() {
       whose: !lost && whose ? true : undefined,
       valuable: !lost && valuable ? true : undefined,
       quiz: !lost && valuable && quiz.trim() ? quiz.trim() : undefined,
+      quizAnswer: !lost && valuable && quizAnswer.trim() ? quizAnswer.trim() : undefined,
     });
     toast.success(ts(lost ? "post_doneLost" : "post_doneFound"));
     navigate({ to: "/items/$id", params: { id } });
@@ -182,6 +185,16 @@ function PostPage() {
 
         <div>
           <Label k={lost ? "post_placeLost" : "post_placeFound"} />
+          <p className="mb-1 text-xs font-bold text-muted-foreground"><Tx k="post_classrooms" /></p>
+          <div className="mb-3 grid grid-cols-7 gap-1.5">
+            {CLASSROOMS.map((c) => (
+              <button key={c} type="button" aria-pressed={place === c} onClick={() => setPlace(c)}
+                className={cn("rounded-lg border py-1.5 text-sm font-bold", place === c ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-ink hover:bg-muted")}>
+                {c}
+              </button>
+            ))}
+          </div>
+          <p className="mb-1 text-xs font-bold text-muted-foreground"><Tx k="post_otherPlaces" /></p>
           <div className="flex flex-wrap gap-2">
             {PLACES.map((p) => (
               <Chip key={p} active={place === p} onClick={() => setPlace(p)}><Tx k={p} /></Chip>
@@ -213,12 +226,17 @@ function PostPage() {
               <div className="rounded-xl border border-accent bg-card p-3">
                 <Label k="quiz_label" optional htmlFor="quiz" />
                 <input id="quiz" value={quiz} onChange={(e) => setQuiz(e.target.value)} maxLength={60} placeholder={ts("quiz_ph")} className={inputCls} />
-                <p className="mt-1 text-xs text-muted-foreground"><Tx k="valuable_desc" /></p>
+                <div className="mt-3"><Label k="quiz_answer" optional htmlFor="quiz-a" /></div>
+                <input id="quiz-a" value={quizAnswer} onChange={(e) => setQuizAnswer(e.target.value)} maxLength={60} placeholder={ts("quiz_answerPh")} className={inputCls} />
+                <p className="mt-1 text-xs text-muted-foreground"><Tx k="quiz_hidden" /></p>
               </div>
             )}
           </div>
         )}
 
+        {!lost && user && (
+          <p className="flex items-center gap-2 rounded-xl bg-muted px-4 py-3 text-xs text-ink"><Shield className="size-4 shrink-0" aria-hidden /><Tx k="finder_auto" vars={{ n: `${user.cls} ${user.name}` }} /></p>
+        )}
         <button type="submit" className={cn("flex w-full flex-col items-center rounded-2xl px-5 py-3.5 font-bold text-primary-foreground shadow-soft transition hover:brightness-95", lost ? "bg-lost" : "bg-found-strong")}>
           <span className="text-lg"><Tx k={lost ? "post_submitLost" : "post_submitFound"} /></span>
           {lost && <span className="text-xs opacity-90"><Tx k="post_submitLostSub" /></span>}

@@ -1,11 +1,13 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft, CalendarClock, Calendar, Eye, HandHeart, KeyRound, MapPin, MessageCircle, Send, Shield, StickyNote } from "lucide-react";
+import { Archive, ArrowLeft, EyeOff, Sparkles, UserCheck, UserRound, CalendarClock, Calendar, Eye, HandHeart, KeyRound, MapPin, MessageCircle, Send, Shield, StickyNote } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { ItemCard } from "@/components/okaeri/ItemCard";
 import { ItemImage, StatusBadge, ValuableTag, WhoseTag } from "@/components/okaeri/bits";
 import { Loc, Tx, useApp } from "@/lib/app-state";
 import { storageDeadline } from "@/lib/deadline";
 import type { TKey } from "@/lib/i18n/extra";
+import { findMatches } from "@/lib/matching";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/items/$id")({
@@ -36,7 +38,7 @@ function Row({ icon: Icon, k, children }: { icon: typeof MapPin; k: TKey; childr
 
 function ItemPage() {
   const { id } = Route.useParams();
-  const { items, hydrated, fmtDate, toggleClaim, addComment, ts } = useApp();
+  const { items, hydrated, fmtDate, toggleClaim, addComment, ts, isTeacher, user, setCommentHidden } = useApp();
   const [text, setText] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
   const item = items.find((i) => i.id === id);
@@ -52,6 +54,8 @@ function ItemPage() {
   }
 
   const isFound = item.kind === "found";
+  const matches = findMatches(item, items).slice(0, 4);
+  const who = (p?: { cls: string; name: string }) => (p ? `${p.cls} ${p.name}` : ts("staff_unknown"));
   const claimLabel: TKey = item.whose ? (item.claimedByMe ? "whose_meDone" : "whose_me") : item.claimedByMe ? "item_mineDone" : "item_mine";
 
   return (
@@ -107,6 +111,19 @@ function ItemPage() {
           </div>
         )}
 
+        {isTeacher && (
+          <div className="border-t border-border bg-sky-soft p-4">
+            <p className="mb-2 flex items-center gap-1.5 text-xs font-bold text-ink"><Shield className="size-4" aria-hidden /><Tx k="staff_onlyYou" /></p>
+            <dl className="grid gap-x-4 sm:grid-cols-2">
+              <Row icon={UserRound} k="staff_finder">{who(item.finder)}</Row>
+              <Row icon={Archive} k="staff_colShelf">{item.shelf ?? ts("staff_unset")}</Row>
+              {item.valuable && <Row icon={KeyRound} k="quiz_answer">{item.quizAnswer ?? ts("quiz_noAnswer")}</Row>}
+              {item.returnedTo && <Row icon={UserCheck} k="staff_receiver">{who(item.returnedTo)} · {item.returnedOn && fmtDate(item.returnedOn)}</Row>}
+            </dl>
+            <Link to="/staff" className="mt-1 inline-block text-xs font-bold text-primary underline"><Tx k="staff_title" /></Link>
+          </div>
+        )}
+
         <div className="flex flex-wrap gap-2 border-t border-border p-4">
           {isFound ? (
             <button
@@ -135,6 +152,22 @@ function ItemPage() {
         </div>
       </article>
 
+      {matches.length > 0 && (
+        <section className="mt-6" aria-labelledby="match-h">
+          <h2 id="match-h" className="mb-3 flex items-center gap-2 text-lg text-ink">
+            <Sparkles className="size-5 text-accent" aria-hidden /> <Tx k={isFound ? "match_titleLost" : "match_title"} />
+          </h2>
+          <ul className="grid gap-3 sm:grid-cols-2">
+            {matches.map((m) => (
+              <li key={m.item.id} className="relative">
+                <ItemCard item={m.item} />
+                <span className="absolute right-2 top-2 rounded-full bg-ink px-2 py-0.5 text-xs font-bold text-primary-foreground"><Tx k="match_score" vars={{ n: m.score }} /></span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section className="mt-6" aria-labelledby="comments-h">
         <h2 id="comments-h" className="mb-3 flex items-center gap-2 text-lg text-ink">
           <MessageCircle className="size-5" aria-hidden /> <Tx k="item_comments" /> <span className="text-sm text-muted-foreground">{item.comments.length}</span>
@@ -143,28 +176,41 @@ function ItemPage() {
           <p className="text-sm text-muted-foreground"><Tx k="item_noComments" /></p>
         ) : (
           <ul className="space-y-2">
-            {item.comments.map((c) => (
-              <li key={c.id} className={cn("flex", c.by === "me" && "justify-end")}>
-                <div className={cn("max-w-[85%] rounded-2xl px-4 py-2.5 text-sm", c.by === "me" ? "rounded-br-sm bg-primary text-primary-foreground" : "rounded-bl-sm bg-card text-ink shadow-soft")}>
-                  <p className="mb-0.5 text-[0.7rem] font-bold opacity-75">
-                    <Tx k={c.by === "me" ? "item_byYou" : "item_byFriend"} /> · {fmtDate(c.date)}
-                  </p>
-                  <p className="whitespace-pre-wrap"><Loc v={c.text} /></p>
-                </div>
-              </li>
-            ))}
+            {item.comments.map((c) => {
+              const me = c.author ? c.author.id === user?.id : c.by === "me";
+              if (c.hidden && !isTeacher) {
+                return <li key={c.id} className="text-xs italic text-muted-foreground"><EyeOff className="mr-1 inline size-3.5" aria-hidden /><Tx k="mod_deleted" /></li>;
+              }
+              return (
+                <li key={c.id} className={cn("flex", me && "justify-end")}>
+                  <div className={cn("max-w-[85%] rounded-2xl px-4 py-2.5 text-sm", c.hidden && "opacity-50", me ? "rounded-br-sm bg-primary text-primary-foreground" : "rounded-bl-sm bg-card text-ink shadow-soft")}>
+                    <p className="mb-0.5 text-[0.7rem] font-bold opacity-75">
+                      {isTeacher && c.author ? `${c.author.cls} ${c.author.name}` : <Tx k={me ? "item_byYou" : "item_byFriend"} />} · {fmtDate(c.date)}
+                    </p>
+                    <p className="whitespace-pre-wrap"><Loc v={c.text} /></p>
+                    {isTeacher && (
+                      <button type="button" onClick={() => setCommentHidden(item.id, c.id, !c.hidden)} className="mt-1 inline-flex items-center gap-1 text-[0.7rem] font-bold underline">
+                        <EyeOff className="size-3" aria-hidden /> <Tx k={c.hidden ? "mod_restore" : "mod_delete"} />
+                      </button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
         <form
-          className="mt-4 flex items-end gap-2"
+          className="mt-4 flex flex-wrap items-end gap-2"
           onSubmit={(e) => {
             e.preventDefault();
             const t = text.trim();
             if (!t) return;
-            addComment(item.id, t);
-            setText("");
+            const r = addComment(item.id, t);
+            if (r === "ok") setText("");
+            else toast.error(ts(r === "ng_word" ? "mod_ng" : r === "duplicate" ? "mod_dup" : "mod_fast"));
           }}
         >
+          <p className="w-full text-xs text-muted-foreground"><Tx k="mod_notice" /></p>
           <textarea
             ref={input}
             value={text}

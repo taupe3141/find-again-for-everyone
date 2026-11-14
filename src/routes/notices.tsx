@@ -22,6 +22,7 @@ export const Route = createFileRoute("/notices")({
 
 const META: Record<NoticeType, { k: TKey; icon: typeof Bell; cls: string }> = {
   match: { k: "notice_match", icon: Sparkles, cls: "bg-found-soft text-found-strong" },
+  matchFound: { k: "notice_matchFound", icon: Sparkles, cls: "bg-found-soft text-found-strong" },
   deadline: { k: "notice_deadline", icon: CalendarClock, cls: "bg-accent-soft text-ink" },
   comment: { k: "notice_comment", icon: MessageCircle, cls: "bg-sky-soft text-ink" },
   claim: { k: "notice_claim", icon: HandHeart, cls: "bg-primary-soft text-primary" },
@@ -52,7 +53,7 @@ function NoticesPage() {
                 <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-full", m.cls)}><Icon className="size-5" aria-hidden /></span>
                 <span className="min-w-0 flex-1">
                   <span className={cn("block text-sm text-ink", !n.read && "font-bold")}><Tx k={m.k} /></span>
-                  <span className="block text-xs text-muted-foreground">{fmtDate(n.date)}</span>
+                  <span className="block text-xs text-muted-foreground">{fmtDate(n.date)}{n.score ? <> · <Tx k="match_score" vars={{ n: n.score }} /></> : null}</span>
                 </span>
                 {!n.read && (
                   <span className="shrink-0 rounded-full bg-lost px-2 py-0.5 text-[0.7rem] font-bold text-primary-foreground"><Tx k="notice_new" /></span>

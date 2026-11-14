@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { BookOpen, Settings } from "lucide-react";
+import { BookOpen, LogOut, Settings } from "lucide-react";
 import { FuriganaToggle, LangPicker, SizePicker } from "@/components/okaeri/DisplayControls";
 import { PageTitle } from "@/components/okaeri/bits";
 import { Tx, useApp } from "@/lib/app-state";
@@ -19,10 +19,18 @@ export const Route = createFileRoute("/settings")({
 });
 
 function SettingsPage() {
-  const { updateSettings } = useApp();
+  const { updateSettings, user, logout, ts } = useApp();
   return (
     <div className="mx-auto max-w-2xl">
       <PageTitle k="set_title" icon={Settings} />
+      {user && (
+        <div className="card-soft mb-4 flex items-center justify-between gap-3 p-4">
+          <p className="text-sm font-bold text-ink">{ts("login_as", { n: `${user.cls} ${user.name}` })}</p>
+          <button type="button" onClick={logout} className="inline-flex items-center gap-1.5 rounded-full border border-border px-4 py-2 text-sm font-bold text-ink hover:bg-muted">
+            <LogOut className="size-4" aria-hidden /> <Tx k="login_logout" />
+          </button>
+        </div>
+      )}
       <div className="card-soft space-y-5 p-5">
         <LangPicker />
         <SizePicker />

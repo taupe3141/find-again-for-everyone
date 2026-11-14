@@ -1,11 +1,12 @@
 import { Link } from "@tanstack/react-router";
-import { Bell, HelpCircle, Home, PenLine, Plus, Search, Settings, Type } from "lucide-react";
+import { Bell, ClipboardList, HelpCircle, Home, PenLine, Plus, Search, Settings, Type } from "lucide-react";
 import type { ReactNode } from "react";
 import kaeru from "@/assets/kaeru.png";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tx, useApp } from "@/lib/app-state";
 import type { TKey } from "@/lib/i18n/extra";
 import { FuriganaToggle, LangPicker, SizePicker } from "./DisplayControls";
+import { LoginScreen } from "./LoginScreen";
 import { Walkthrough } from "./Walkthrough";
 
 const NAV = [
@@ -39,7 +40,7 @@ function DisplayPopover() {
 }
 
 function Header() {
-  const { notices, settings, updateSettings, ts } = useApp();
+  const { notices, settings, updateSettings, ts, user, isTeacher } = useApp();
   const unread = notices.filter((n) => !n.read).length;
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur">
@@ -61,6 +62,16 @@ function Header() {
           ))}
         </nav>
         <div className="ml-auto flex items-center">
+          {isTeacher && (
+            <Link to="/staff" className="mr-1 inline-flex items-center gap-1 rounded-full bg-ink px-3 py-1.5 text-xs font-bold text-primary-foreground">
+              <ClipboardList className="size-4" aria-hidden /> <Tx k="staff_nav" />
+            </Link>
+          )}
+          {user && (
+            <Link to="/settings" className="mr-1 hidden max-w-40 truncate rounded-full bg-primary-soft px-2.5 py-1 text-xs font-bold text-primary sm:inline-block">
+              {user.cls} {user.name}
+            </Link>
+          )}
           {settings.lang === "ja" && (
             <button
               type="button"
@@ -135,7 +146,8 @@ function BottomNav() {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { ts } = useApp();
+  const { ts, user, hydrated } = useApp();
+  const needLogin = hydrated && !user;
   return (
     <div className="min-h-dvh">
       <a
@@ -146,10 +158,10 @@ export function AppShell({ children }: { children: ReactNode }) {
       </a>
       <Header />
       <main id="main" className="mx-auto max-w-5xl px-4 pb-28 pt-5 md:pb-16">
-        {children}
+        {needLogin ? <LoginScreen /> : children}
       </main>
-      <BottomNav />
-      <Walkthrough />
+      {!needLogin && <BottomNav />}
+      {!needLogin && <Walkthrough />}
     </div>
   );
 }
