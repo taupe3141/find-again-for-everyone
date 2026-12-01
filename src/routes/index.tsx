@@ -58,7 +58,7 @@ function Home() {
       {hydrated && newMatches.length > 0 && (
         <Link to="/notices" data-testid="home-match-alert" className="card-soft mt-4 flex items-center gap-3 border-found/50 bg-found-soft p-3 hover:brightness-[0.98]">
           <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-found-strong text-primary-foreground"><Sparkles className="size-5" aria-hidden /></span>
-          <span className="min-w-0 flex-1 text-sm font-bold text-ink"><Tx k={newMatches[0].type === "match" ? "notice_match" : "notice_matchFound"} /></span>
+          <span className="min-w-0 flex-1 text-sm font-bold text-ink"><Tx k={newMatches[0]?.type === "match" ? "notice_match" : "notice_matchFound"} /></span>
           <span className="shrink-0 rounded-full bg-lost px-2 py-0.5 text-xs font-bold text-primary-foreground">{newMatches.length}</span>
           <ChevronRight className="size-4 shrink-0 text-primary" aria-hidden />
         </Link>
