@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { findMatches, matchScore } from "./matching";
 import type { Item } from "./types";
 
-const base = { claims: 0, comments: [], date: "2026-11-10", note: { raw: "" } } as const;
+const base = { claims: 0, comments: [] as Item["comments"], date: "2026-11-10", note: { raw: "" } };
 const lost: Item = { ...base, id: "L", kind: "lost", status: "searching", title: { raw: "青い水筒" }, category: "bottle", place: { raw: "2-3" } };
 const found: Item = { ...base, id: "F", kind: "found", status: "storing", title: { raw: "青い水筒（サーモス）" }, category: "bottle", place: { raw: "2-3" } };
 const other: Item = { ...base, id: "O", kind: "found", status: "storing", title: { raw: "黒い傘" }, category: "umbrella", place: { k: "p_gym" } };
