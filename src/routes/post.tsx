@@ -59,6 +59,7 @@ function PostPage() {
   const [valuable, setValuable] = useState(false);
   const [quiz, setQuiz] = useState("");
   const [quizAnswer, setQuizAnswer] = useState("");
+  const [nameOnItem, setNameOnItem] = useState("");
   const [ai, setAi] = useState<"idle" | "busy" | "done">("idle");
   const [tried, setTried] = useState(false);
 
@@ -106,6 +107,7 @@ function PostPage() {
       valuable: !lost && valuable ? true : undefined,
       quiz: !lost && valuable && quiz.trim() ? quiz.trim() : undefined,
       quizAnswer: !lost && valuable && quizAnswer.trim() ? quizAnswer.trim() : undefined,
+      nameOnItem: !lost && !whose && nameOnItem.trim() ? nameOnItem.trim() : undefined,
     });
     toast.success(ts(lost ? "post_doneLost" : "post_doneFound"));
     navigate({ to: "/items/$id", params: { id } });
@@ -218,6 +220,13 @@ function PostPage() {
               <span className="flex items-center gap-2 text-sm font-bold text-ink"><HelpCircle className="size-5 shrink-0" aria-hidden /><Tx k="whose_ask" /></span>
               <Switch checked={whose} onCheckedChange={setWhose} />
             </label>
+            {!whose && (
+              <div>
+                <Label k="post_nameOnItem" optional htmlFor="name-on-item" />
+                <input id="name-on-item" value={nameOnItem} onChange={(e) => setNameOnItem(e.target.value)} maxLength={30} placeholder={ts("post_nameOnItemPh")} className={inputCls} />
+                <p className="mt-1 text-xs text-muted-foreground"><Tx k="staff_onlyYou" /></p>
+              </div>
+            )}
             <label className="flex items-center justify-between gap-3 rounded-xl bg-accent-soft px-4 py-3">
               <span className="flex items-center gap-2 text-sm font-bold text-ink"><Shield className="size-5 shrink-0" aria-hidden /><Tx k="filter_valuable" /></span>
               <Switch checked={valuable} onCheckedChange={setValuable} />

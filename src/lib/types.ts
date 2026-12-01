@@ -61,6 +61,10 @@ export type Item = {
   finder?: Person | undefined;
   /** Who posted a lost request. */
   ownerId?: string | undefined;
+  /** Who posted a lost request (teacher-only). */
+  owner?: Person | undefined;
+  /** Name written on the item, if any (teacher-only). */
+  nameOnItem?: string | undefined;
   quizAnswer?: string | undefined;
   shelf?: string | undefined;
   claimants?: Person[] | undefined;

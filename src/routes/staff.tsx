@@ -1,11 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { CheckCircle2, ClipboardList, KeyRound, Lock, UserCheck, UserRound } from "lucide-react";
-import { useState } from "react";
+import { CheckCircle2, ChevronDown, ClipboardList, KeyRound, Lock, UserCheck, UserRound } from "lucide-react";
+import { Fragment, useState } from "react";
 import { toast } from "sonner";
-import { CATEGORY_ICON, PageTitle, StatusBadge } from "@/components/okaeri/bits";
+import { CATEGORY_ICON, ItemImage, PageTitle, StatusBadge } from "@/components/okaeri/bits";
 import { Loc, Tx, useApp } from "@/lib/app-state";
 import { CLASSROOMS, SHELVES } from "@/lib/classrooms";
 import type { Item, Person } from "@/lib/types";
+import type { TKey } from "@/lib/i18n/extra";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/staff")({
@@ -74,7 +75,7 @@ function StaffRow({ item }: { item: Item }) {
   const Icon = CATEGORY_ICON[item.category];
   const returned = item.status === "returned";
   return (
-    <li className="card-soft p-4">
+    <div className="p-4">
       <div className="flex flex-wrap items-start gap-3">
         <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-muted"><Icon className="size-6 text-ink" aria-hidden /></span>
         <div className="min-w-0 flex-1">
@@ -114,13 +115,85 @@ function StaffRow({ item }: { item: Item }) {
           </button>
         )
       )}
-    </li>
+    </div>
+  );
+}
+
+type Tab = "open" | "searching" | "done";
+
+function StaffTable({ list, lostTab }: { list: Item[]; lostTab: boolean }) {
+  const { fmtDate, ts } = useApp();
+  const [openId, setOpenId] = useState<string | null>(null);
+  const th = "px-3 py-2 text-left text-xs font-bold text-muted-foreground whitespace-nowrap";
+  const td = "px-3 py-2 align-top text-sm text-ink";
+  return (
+    <div className="card-soft overflow-x-auto">
+      <table className="w-full min-w-[720px] border-collapse">
+        <thead className="bg-muted">
+          <tr>
+            <th className={th}><Tx k={lostTab ? "staff_colRequested" : "staff_colDate"} /></th>
+            <th className={th}><Tx k="staff_colName" /></th>
+            <th className={th}><Tx k="staff_colPlace" /></th>
+            <th className={th}><Tx k="staff_colShelf" /></th>
+            <th className={th}><Tx k={lostTab ? "staff_colRequester" : "staff_colClaim"} /></th>
+            <th className={th}><Tx k="staff_colNamed" /></th>
+            <th className={th}><span className="sr-only">open</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {list.map((it) => {
+            const open = openId === it.id;
+            const claim = it.claimants ?? [];
+            return (
+              <Fragment key={it.id}>
+                <tr
+                  tabIndex={0}
+                  aria-expanded={open}
+                  onClick={() => setOpenId(open ? null : it.id)}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpenId(open ? null : it.id); } }}
+                  className={cn("cursor-pointer border-t border-border hover:bg-muted/60", open && "bg-muted/60")}
+                >
+                  <td className={cn(td, "whitespace-nowrap")}>{fmtDate(it.date, { year: "numeric", month: "short", day: "numeric" })}</td>
+                  <td className={cn(td, "font-bold")}><Loc v={it.title} /><div className="mt-1"><StatusBadge status={it.status} /></div></td>
+                  <td className={td}><Loc v={it.place} /></td>
+                  <td className={td}>{lostTab ? "—" : it.shelf ?? <span className="font-bold text-lost">{ts("staff_unset")}</span>}</td>
+                  <td className={td}>
+                    {lostTab
+                      ? (who(it.owner) ?? ts("staff_unknown"))
+                      : claim.length > 0
+                        ? <span className="font-bold">{claim.map((c) => `${c.cls} ${c.name}`).join("、")}</span>
+                        : ts("staff_none")}
+                  </td>
+                  <td className={td}>{lostTab ? "—" : it.nameOnItem ? <span className="font-bold">{it.nameOnItem}</span> : ts("staff_namedNo")}</td>
+                  <td className={td}><ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} aria-hidden /></td>
+                </tr>
+                {open && (
+                  <tr className="border-t border-border bg-card">
+                    <td colSpan={7} className="p-0">
+                      <div className="grid gap-3 p-3 sm:grid-cols-[220px_minmax(0,1fr)]">
+                        <ItemImage item={it} className="aspect-[4/3] rounded-xl" />
+                        <div className="min-w-0">
+                          <p className="text-sm text-ink"><Loc v={it.note} /></p>
+                          {lostTab ? (
+                            <Link to="/items/$id" params={{ id: it.id }} className="mt-3 inline-block rounded-full bg-primary px-4 py-2 text-sm font-bold text-primary-foreground"><Tx k="staff_openDetail" /></Link>
+                          ) : <StaffRow item={it} />}
+                        </div>
+                      </div>
+                    </td>
+                  </tr>
+                )}
+              </Fragment>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
 function StaffPage() {
   const { items, isTeacher, hydrated, ts } = useApp();
-  const [tab, setTab] = useState<"open" | "done">("open");
+  const [tab, setTab] = useState<Tab>("open");
   const [shelf, setShelfFilter] = useState("");
   if (!hydrated) return <div className="h-96 animate-pulse rounded-2xl bg-muted" />;
   if (!isTeacher) {
@@ -131,31 +204,34 @@ function StaffPage() {
       </div>
     );
   }
-  const found = items.filter((i) => i.kind === "found");
-  const list = found
-    .filter((i) => (tab === "done" ? i.status === "returned" : i.status !== "returned"))
-    .filter((i) => !shelf || i.shelf === shelf);
+  const inTab = (i: Item, t: Tab) =>
+    t === "done" ? i.status === "returned"
+      : t === "searching" ? i.kind === "lost" && i.status !== "returned"
+        : i.kind === "found" && i.status !== "returned";
+  const list = items.filter((i) => inTab(i, tab)).filter((i) => tab === "searching" || !shelf || i.shelf === shelf);
+  const label: Record<Tab, TKey> = { open: "staff_open", searching: "staff_searching", done: "staff_done" };
   return (
-    <div className="mx-auto max-w-3xl">
+    <div className="mx-auto max-w-5xl">
       <PageTitle k="staff_title" desc="staff_desc" icon={ClipboardList} />
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <div role="tablist" className="inline-grid grid-cols-2 gap-1 rounded-2xl bg-muted p-1">
-          {(["open", "done"] as const).map((t) => (
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div role="tablist" className="inline-grid grid-cols-3 gap-1 rounded-2xl bg-muted p-1">
+          {(["open", "searching", "done"] as const).map((t) => (
             <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
-              className={cn("rounded-xl px-4 py-2 text-sm font-bold", tab === t ? "bg-card text-primary shadow-soft" : "text-muted-foreground")}>
-              <Tx k={t === "open" ? "staff_open" : "staff_done"} /> ({found.filter((i) => (t === "done") === (i.status === "returned")).length})
+              className={cn("rounded-xl px-3 py-2 text-sm font-bold", tab === t ? "bg-card text-primary shadow-soft" : "text-muted-foreground")}>
+              <Tx k={label[t]} /> ({items.filter((i) => inTab(i, t)).length})
             </button>
           ))}
         </div>
-        <select aria-label={ts("staff_colShelf")} value={shelf} onChange={(e) => setShelfFilter(e.target.value)} className="rounded-xl border border-input bg-card px-3 py-2 text-sm font-bold">
-          <option value="">{ts("staff_colShelf")}: {ts("filter_all")}</option>
-          {SHELVES.map((s) => <option key={s}>{s}</option>)}
-        </select>
+        {tab !== "searching" && (
+          <select aria-label={ts("staff_colShelf")} value={shelf} onChange={(e) => setShelfFilter(e.target.value)} className="rounded-xl border border-input bg-card px-3 py-2 text-sm font-bold">
+            <option value="">{ts("staff_colShelf")}: {ts("filter_all")}</option>
+            {SHELVES.map((s) => <option key={s}>{s}</option>)}
+          </select>
+        )}
         <span className="text-sm text-muted-foreground"><Tx k="staff_count" vars={{ n: list.length }} /></span>
       </div>
-      {list.length === 0 ? <p className="text-sm text-muted-foreground"><Tx k="staff_empty" /></p> : (
-        <ul className="space-y-3">{list.map((i) => <StaffRow key={i.id} item={i} />)}</ul>
-      )}
+      <p className="mb-3 text-xs text-muted-foreground"><Tx k="staff_tapHint" /></p>
+      {list.length === 0 ? <p className="text-sm text-muted-foreground"><Tx k="staff_empty" /></p> : <StaffTable list={list} lostTab={tab === "searching"} />}
     </div>
   );
 }

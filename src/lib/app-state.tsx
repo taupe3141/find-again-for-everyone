@@ -161,6 +161,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           mine: n.kind === "lost" ? true : n.mine,
           finder: n.kind === "found" ? (user ?? undefined) : undefined,
           ownerId: n.kind === "lost" ? user?.id : undefined,
+          owner: n.kind === "lost" ? (user ?? undefined) : undefined,
           claims: 0,
           comments: [],
         };
