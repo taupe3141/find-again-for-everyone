@@ -34,3 +34,4 @@ use the editor.
 - Prototype data (posts, comments, notices, handwriting samples, settings) lives in localStorage via `AppProvider`; read it only after hydration to avoid SSR mismatches.
 - AI features (photo auto-fill, handwriting match) run in `src/lib/ai.functions.ts` server functions through the Lovable AI Gateway SDK; never call models from the browser.
 - Search logic is pure in `src/lib/search.ts` (normalizes kana/width, searches every language + furigana readings) and is covered by `search.test.ts`.
+- Place lists (classrooms + special places) live only in `src/lib/classrooms.ts` and are reused by post, search filter and staff shelves; special places are i18n keys so every language reads them.

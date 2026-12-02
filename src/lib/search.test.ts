@@ -21,4 +21,8 @@ describe("free-word search", () => {
     expect(searchItems(items, "", "whose").every((i) => i.whose)).toBe(true);
     expect(searchItems(items, "", "whose").map((i) => i.id)).toEqual(["w1", "f1", "f3"]);
   });
+
+  it("place filter keeps only items found at that place", () => {
+    expect(searchItems(items, "", "all", undefined, "p_gym").map((i) => i.id)).toEqual(["f6", "f1"]);
+  });
 });

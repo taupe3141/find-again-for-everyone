@@ -7,14 +7,16 @@ import { Tx, useApp } from "@/lib/app-state";
 import type { TKey } from "@/lib/i18n/extra";
 import { FILTERS, searchItems, type Filter } from "@/lib/search";
 import { CATEGORIES, type Category } from "@/lib/types";
+import { CLASSROOMS, SPECIAL_PLACES, isSpecialPlace } from "@/lib/classrooms";
 
-type S = { q?: string | undefined; f?: Filter | undefined; c?: Category | undefined };
+type S = { q?: string | undefined; f?: Filter | undefined; c?: Category | undefined; p?: string | undefined };
 
 export const Route = createFileRoute("/search")({
   validateSearch: (s: Record<string, unknown>): S => ({
     q: typeof s["q"] === "string" && s["q"] ? s["q"] : undefined,
     f: (FILTERS as readonly string[]).includes(String(s["f"])) && s["f"] !== "all" ? (s["f"] as Filter) : undefined,
     c: (CATEGORIES as readonly string[]).includes(String(s["c"])) ? (s["c"] as Category) : undefined,
+    p: typeof s["p"] === "string" && (CLASSROOMS.includes(s["p"]) || isSpecialPlace(s["p"])) ? s["p"] : undefined,
   }),
   head: () => ({
     meta: [
@@ -38,10 +40,10 @@ const FILTER_META: Record<Filter, { k: TKey; icon?: typeof Search }> = {
 };
 
 function SearchPage() {
-  const { q = "", f = "all", c } = Route.useSearch();
+  const { q = "", f = "all", c, p } = Route.useSearch();
   const navigate = useNavigate({ from: "/search" });
   const { items, ts } = useApp();
-  const results = useMemo(() => searchItems(items, q, f, c), [items, q, f, c]);
+  const results = useMemo(() => searchItems(items, q, f, c, p), [items, q, f, c, p]);
   const set = (p: Partial<S>) => navigate({ search: (prev) => ({ ...prev, ...p }), replace: true });
 
   return (
@@ -78,6 +80,18 @@ function SearchPage() {
             <Tx k={`cat_${cat}` as TKey} />
           </Chip>
         ))}
+      </div>
+      <div className="mt-2 flex items-center gap-2">
+        <label htmlFor="place-filter" className="shrink-0 text-sm font-bold text-ink"><Tx k="search_place" /></label>
+        <select id="place-filter" value={p ?? ""} onChange={(e) => set({ p: e.target.value || undefined })} className="min-w-0 flex-1 rounded-xl border border-input bg-card px-3 py-2 text-sm font-bold sm:flex-none">
+          <option value="">{ts("search_placeAll")}</option>
+          <optgroup label={ts("post_classrooms")}>
+            {CLASSROOMS.map((r) => <option key={r} value={r}>{r}</option>)}
+          </optgroup>
+          <optgroup label={ts("post_otherPlaces")}>
+            {SPECIAL_PLACES.map((r) => <option key={r} value={r}>{ts(r)}</option>)}
+          </optgroup>
+        </select>
       </div>
 
       <p className="mb-3 mt-5 text-sm font-bold text-muted-foreground" aria-live="polite">

@@ -47,11 +47,17 @@ export function matchesFilter(item: Item, f: Filter): boolean {
 }
 
 /** Space-separated AND search (half- or full-width spaces), newest first. */
-export function searchItems(items: Item[], query: string, filter: Filter = "all", category?: string): Item[] {
+/** Item is at a place: a dictionary key ("p_gym") or plain text ("2-3"). */
+export function atPlace(item: Item, place: string): boolean {
+  return "k" in item.place ? item.place.k === place : item.place.raw === place;
+}
+
+export function searchItems(items: Item[], query: string, filter: Filter = "all", category?: string, place?: string): Item[] {
   const words = normalize(query).split(/\s+/).filter(Boolean);
   return items
     .filter((it) => matchesFilter(it, filter))
     .filter((it) => !category || it.category === category)
+    .filter((it) => !place || atPlace(it, place))
     .filter((it) => {
       if (!words.length) return true;
       const h = haystack(it);

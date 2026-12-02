@@ -16,8 +16,11 @@ export const CATEGORIES = [
 ] as const;
 export type Category = (typeof CATEGORIES)[number];
 
-export const PLACES = ["p_gym", "p_library", "p_lockers", "p_yard", "p_music", "p_hall", "p_class"] as const;
-export type PlaceKey = (typeof PLACES)[number];
+export { SPECIAL_PLACES as PLACES } from "./classrooms";
+export type { SpecialPlace as PlaceKey } from "./classrooms";
+
+export const STORED_AT = ["staff", "self", "spot", "other"] as const;
+export type StoredAt = (typeof STORED_AT)[number];
 
 export type ItemKind = "found" | "lost";
 export type ItemStatus = "storing" | "pending" | "returned" | "searching";
@@ -67,6 +70,9 @@ export type Item = {
   nameOnItem?: string | undefined;
   quizAnswer?: string | undefined;
   shelf?: string | undefined;
+  /** Where the finder left it right after posting. */
+  storedAt?: StoredAt | undefined;
+  storedNote?: string | undefined;
   claimants?: Person[] | undefined;
   returnedTo?: Person | undefined;
   returnedOn?: string | undefined;

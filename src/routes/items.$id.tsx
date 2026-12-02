@@ -1,3 +1,4 @@
+import { shelfLabel } from "@/lib/classrooms";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Archive, ArrowLeft, EyeOff, Sparkles, UserCheck, UserRound, CalendarClock, Calendar, Eye, HandHeart, KeyRound, MapPin, MessageCircle, Send, Shield, StickyNote } from "lucide-react";
 import { useRef, useState } from "react";
@@ -38,7 +39,7 @@ function Row({ icon: Icon, k, children }: { icon: typeof MapPin; k: TKey; childr
 
 function ItemPage() {
   const { id } = Route.useParams();
-  const { items, hydrated, fmtDate, toggleClaim, addComment, ts, isTeacher, user, setCommentHidden } = useApp();
+  const { items, hydrated, fmtDate, toggleClaim, addComment, ts, isTeacher, user, setCommentHidden, setStoredAt } = useApp();
   const [text, setText] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
   const item = items.find((i) => i.id === id);
@@ -78,6 +79,11 @@ function ItemPage() {
             <dl className="mt-2 divide-y divide-border">
               <Row icon={MapPin} k="item_place"><Loc v={item.place} /></Row>
               <Row icon={StickyNote} k="item_note"><Loc v={item.note} /></Row>
+              {isFound && item.storedAt && (
+                <Row icon={Archive} k="store_label">
+                  {item.storedAt === "other" ? item.storedNote : <Tx k={`store_${item.storedAt}` as TKey} />}
+                </Row>
+              )}
               <Row icon={Calendar} k="item_date">{fmtDate(item.date, { year: "numeric", month: "short", day: "numeric" })}</Row>
               {isFound && hydrated && (
                 <Row icon={CalendarClock} k="item_deadline">
@@ -85,6 +91,12 @@ function ItemPage() {
                 </Row>
               )}
             </dl>
+            {isFound && item.storedAt === "self" && (item.mine || (user && item.finder?.id === user.id)) && (
+              <button type="button" onClick={() => { setStoredAt(item.id, "staff"); toast.success(ts("store_toStaffDone")); }}
+                className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-full bg-found-strong px-5 py-3 font-bold text-primary-foreground hover:brightness-95">
+                <Archive className="size-5" aria-hidden /> <Tx k="store_toStaff" />
+              </button>
+            )}
             {item.handwriting && !item.valuable && (
               <div className="mt-3 rounded-xl bg-sky-soft p-3">
                 <p className="text-xs font-bold text-ink"><Tx k="item_handwriting" /></p>
@@ -116,7 +128,7 @@ function ItemPage() {
             <p className="mb-2 flex items-center gap-1.5 text-xs font-bold text-ink"><Shield className="size-4" aria-hidden /><Tx k="staff_onlyYou" /></p>
             <dl className="grid gap-x-4 sm:grid-cols-2">
               <Row icon={UserRound} k="staff_finder">{who(item.finder)}</Row>
-              <Row icon={Archive} k="staff_colShelf">{item.shelf ?? ts("staff_unset")}</Row>
+              <Row icon={Archive} k="staff_colShelf">{item.shelf ? shelfLabel(item.shelf, ts) : ts("staff_unset")}</Row>
               {item.valuable && <Row icon={KeyRound} k="quiz_answer">{item.quizAnswer ?? ts("quiz_noAnswer")}</Row>}
               {item.returnedTo && <Row icon={UserCheck} k="staff_receiver">{who(item.returnedTo)} · {item.returnedOn && fmtDate(item.returnedOn)}</Row>}
             </dl>

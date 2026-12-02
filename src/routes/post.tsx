@@ -10,7 +10,7 @@ import { Tx, useApp } from "@/lib/app-state";
 import type { TKey } from "@/lib/i18n/extra";
 import { fileToDataUrl } from "@/lib/image";
 import { CLASSROOMS } from "@/lib/classrooms";
-import { CATEGORIES, PLACES, type Category, type ItemKind, type LocText } from "@/lib/types";
+import { CATEGORIES, PLACES, STORED_AT, type Category, type ItemKind, type LocText, type StoredAt } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/post")({
@@ -32,10 +32,11 @@ export const Route = createFileRoute("/post")({
 
 const OTHER = "__other";
 
-function Label({ k, optional, htmlFor }: { k: TKey; optional?: boolean; htmlFor?: string }) {
+function Label({ k, optional, required, htmlFor }: { k: TKey; optional?: boolean; required?: boolean; htmlFor?: string }) {
   return (
     <label htmlFor={htmlFor} className="mb-1.5 flex items-center gap-2 text-sm font-bold text-ink">
       <Tx k={k} />
+      {required && <span className="rounded-full bg-destructive px-2 py-0.5 text-[0.7rem] font-bold text-primary-foreground"><Tx k="post_requiredBadge" /></span>}
       {optional && <span className="text-xs font-normal text-muted-foreground"><Tx k="post_optional" /></span>}
     </label>
   );
@@ -60,12 +61,15 @@ function PostPage() {
   const [quiz, setQuiz] = useState("");
   const [quizAnswer, setQuizAnswer] = useState("");
   const [nameOnItem, setNameOnItem] = useState("");
+  const [storedAt, setStoredAt] = useState<StoredAt>("staff");
+  const [storedNote, setStoredNote] = useState("");
   const [ai, setAi] = useState<"idle" | "busy" | "done">("idle");
   const [tried, setTried] = useState(false);
 
   const lost = kind === "lost";
   const placeText = place === OTHER ? placeOther.trim() : place;
-  const valid = title.trim() && placeText;
+  const storeOk = lost || storedAt !== "other" || storedNote.trim();
+  const valid = title.trim() && placeText && storeOk;
 
   const runAi = async (image: string) => {
     setAi("busy");
@@ -107,6 +111,8 @@ function PostPage() {
       valuable: !lost && valuable ? true : undefined,
       quiz: !lost && valuable && quiz.trim() ? quiz.trim() : undefined,
       quizAnswer: !lost && valuable && quizAnswer.trim() ? quizAnswer.trim() : undefined,
+      storedAt: lost ? undefined : storedAt,
+      storedNote: !lost && storedAt === "other" ? storedNote.trim() : undefined,
       nameOnItem: !lost && !whose && nameOnItem.trim() ? nameOnItem.trim() : undefined,
     });
     toast.success(ts(lost ? "post_doneLost" : "post_doneFound"));
@@ -169,13 +175,13 @@ function PostPage() {
         </div>
 
         <div>
-          <Label k="post_name" htmlFor="title" />
+          <Label k="post_name" htmlFor="title" required />
           <input id="title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={40} placeholder={ts("post_namePh")} className={cn(inputCls, tried && !title.trim() && "border-destructive")} />
           {tried && !title.trim() && <p className="mt-1 text-xs font-bold text-destructive"><Tx k="post_required" /></p>}
         </div>
 
         <div>
-          <Label k="post_cat" />
+          <Label k="post_cat" required />
           <div className="flex flex-wrap gap-2">
             {CATEGORIES.map((c) => (
               <Chip key={c} active={category === c} icon={CATEGORY_ICON[c]} onClick={() => setCategory(c)}>
@@ -186,7 +192,7 @@ function PostPage() {
         </div>
 
         <div>
-          <Label k={lost ? "post_placeLost" : "post_placeFound"} />
+          <Label k={lost ? "post_placeLost" : "post_placeFound"} required />
           <p className="mb-1 text-xs font-bold text-muted-foreground"><Tx k="post_classrooms" /></p>
           <div className="mb-3 grid grid-cols-7 gap-1.5">
             {CLASSROOMS.map((c) => (
@@ -201,7 +207,7 @@ function PostPage() {
             {PLACES.map((p) => (
               <Chip key={p} active={place === p} onClick={() => setPlace(p)}><Tx k={p} /></Chip>
             ))}
-            <Chip active={place === OTHER} onClick={() => setPlace(OTHER)}><Tx k="post_placeOther" /></Chip>
+            <Chip active={place === OTHER} onClick={() => setPlace(OTHER)}><Tx k="post_placeOtherWrite" /></Chip>
           </div>
           {place === OTHER && (
             <input value={placeOther} onChange={(e) => setPlaceOther(e.target.value)} maxLength={40} aria-label={ts("post_placeOther")} className={cn(inputCls, "mt-2")} autoFocus />
@@ -213,6 +219,24 @@ function PostPage() {
           <Label k="post_note" optional htmlFor="note" />
           <textarea id="note" value={note} onChange={(e) => setNote(e.target.value)} rows={3} maxLength={200} placeholder={ts(lost ? "post_notePhLost" : "post_notePhFound")} className={cn(inputCls, "resize-none")} />
         </div>
+
+        {!lost && (
+          <fieldset>
+            <legend className="mb-1.5 flex items-center gap-2 text-sm font-bold text-ink"><Tx k="store_label" /><span className="rounded-full bg-destructive px-2 py-0.5 text-[0.7rem] font-bold text-primary-foreground"><Tx k="post_requiredBadge" /></span></legend>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {STORED_AT.map((s) => (
+                <label key={s} className={cn("flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-bold", storedAt === s ? "border-primary bg-found-soft text-ink" : "border-border bg-card text-ink hover:bg-muted")}>
+                  <input type="radio" name="stored-at" value={s} checked={storedAt === s} onChange={() => setStoredAt(s)} className="accent-[var(--primary)]" />
+                  <Tx k={`store_${s}` as TKey} />
+                </label>
+              ))}
+            </div>
+            {storedAt === "other" && (
+              <input value={storedNote} onChange={(e) => setStoredNote(e.target.value)} maxLength={40} aria-label={ts("store_other")} className={cn(inputCls, "mt-2", tried && !storedNote.trim() && "border-destructive")} />
+            )}
+            {tried && !storeOk && <p className="mt-1 text-xs font-bold text-destructive"><Tx k="post_required" /></p>}
+          </fieldset>
+        )}
 
         {!lost && (
           <div className="space-y-2">

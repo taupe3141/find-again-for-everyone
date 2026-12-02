@@ -5,7 +5,7 @@ import { lookup } from "./i18n/lookup";
 import { findMatches } from "./matching";
 import { checkComment, type ModResult } from "./moderation";
 import { makeSeedItems, makeSeedNotices } from "./seed";
-import { TEXT_SIZE_PX, type HandSample, type Item, type LocText, type Notice, type NoticeType, type Person, type TextSize } from "./types";
+import { TEXT_SIZE_PX, type HandSample, type Item, type LocText, type Notice, type NoticeType, type Person, type StoredAt, type TextSize } from "./types";
 
 export type Settings = { lang: Lang; size: TextSize; furigana: boolean; guideSeen: boolean };
 const DEFAULT_SETTINGS: Settings = { lang: "ja", size: "m", furigana: false, guideSeen: false };
@@ -50,6 +50,7 @@ type Ctx = {
   login: (p: Omit<Person, "id">) => void;
   logout: () => void;
   setShelf: (itemId: string, shelf: string) => void;
+  setStoredAt: (itemId: string, at: StoredAt) => void;
   markReturned: (itemId: string, to: Person) => void;
   setCommentHidden: (itemId: string, commentId: string, hidden: boolean) => void;
   furiganaOn: boolean;
@@ -139,6 +140,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       login: (p) => setUser({ ...p, id: `${p.role}:${p.cls}:${p.name}` }),
       logout: () => setUser(null),
       setShelf: (id, shelf) => patch(id, (i) => ({ ...i, shelf })),
+      setStoredAt: (id, at) => patch(id, (i) => ({ ...i, storedAt: at })),
       markReturned: (id, to) => patch(id, (i) => ({ ...i, status: "returned", returnedTo: to, returnedOn: today() })),
       setCommentHidden: (id, cid, hidden) =>
         patch(id, (i) => ({ ...i, comments: i.comments.map((c) => (c.id === cid ? { ...c, hidden } : c)) })),

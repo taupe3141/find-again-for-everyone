@@ -4,7 +4,7 @@ import { Fragment, useState } from "react";
 import { toast } from "sonner";
 import { CATEGORY_ICON, ItemImage, PageTitle, StatusBadge } from "@/components/okaeri/bits";
 import { Loc, Tx, useApp } from "@/lib/app-state";
-import { CLASSROOMS, SHELVES } from "@/lib/classrooms";
+import { CLASSROOMS, SHELVES, shelfLabel } from "@/lib/classrooms";
 import type { Item, Person } from "@/lib/types";
 import type { TKey } from "@/lib/i18n/extra";
 import { cn } from "@/lib/utils";
@@ -91,7 +91,7 @@ function StaffRow({ item }: { item: Item }) {
           <dd>
             <select id={`shelf-${item.id}`} value={item.shelf ?? ""} onChange={(e) => setShelf(item.id, e.target.value)} className={cn("mt-0.5 w-full rounded-lg border bg-card px-2 py-1 font-bold", item.shelf ? "border-input text-ink" : "border-lost text-lost")}>
               <option value="">{ts("staff_unset")}</option>
-              {SHELVES.map((s) => <option key={s}>{s}</option>)}
+              {SHELVES.map((s) => <option key={s} value={s}>{shelfLabel(s, ts)}</option>)}
             </select>
           </dd>
         </div>
@@ -156,7 +156,7 @@ function StaffTable({ list, lostTab }: { list: Item[]; lostTab: boolean }) {
                   <td className={cn(td, "whitespace-nowrap")}>{fmtDate(it.date, { year: "numeric", month: "short", day: "numeric" })}</td>
                   <td className={cn(td, "font-bold")}><Loc v={it.title} /><div className="mt-1"><StatusBadge status={it.status} /></div></td>
                   <td className={td}><Loc v={it.place} /></td>
-                  <td className={td}>{lostTab ? "—" : it.shelf ?? <span className="font-bold text-lost">{ts("staff_unset")}</span>}</td>
+                  <td className={td}>{lostTab ? "—" : (it.shelf ? shelfLabel(it.shelf, ts) : null) ?? <span className="font-bold text-lost">{ts("staff_unset")}</span>}</td>
                   <td className={td}>
                     {lostTab
                       ? (who(it.owner) ?? ts("staff_unknown"))
@@ -225,7 +225,7 @@ function StaffPage() {
         {tab !== "searching" && (
           <select aria-label={ts("staff_colShelf")} value={shelf} onChange={(e) => setShelfFilter(e.target.value)} className="rounded-xl border border-input bg-card px-3 py-2 text-sm font-bold">
             <option value="">{ts("staff_colShelf")}: {ts("filter_all")}</option>
-            {SHELVES.map((s) => <option key={s}>{s}</option>)}
+            {SHELVES.map((s) => <option key={s} value={s}>{shelfLabel(s, ts)}</option>)}
           </select>
         )}
         <span className="text-sm text-muted-foreground"><Tx k="staff_count" vars={{ n: list.length }} /></span>
