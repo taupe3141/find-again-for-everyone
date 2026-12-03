@@ -88,7 +88,7 @@ function HandwritingPage() {
   return (
     <div className="mx-auto max-w-3xl">
       <PageTitle k="hw_title" desc="hw_desc" icon={PenLine} />
-      <KaeruSays k="kaeru_hw" who="fukurou" className="mb-6" />
+      <KaeruSays k="say_fukurou" who="fukurou" className="mb-6" />
 
       <div className="grid gap-5 md:grid-cols-2">
         <section className="card-soft p-5" aria-labelledby="target-h">

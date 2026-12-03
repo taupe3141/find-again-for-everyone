@@ -276,7 +276,7 @@ function PostPage() {
         </button>
       </form>
 
-      <KaeruSays k={lost ? "wt_3b" : "kaeru_post"} who={lost ? "inu" : "tsubame"} className="mt-8" />
+      <KaeruSays k={lost ? "say_inu" : "say_tsubame"} who={lost ? "inu" : "tsubame"} className="mt-8" />
     </div>
   );
 }
