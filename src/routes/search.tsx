@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { HelpCircle, Megaphone, PackageCheck, Search, Shield, X } from "lucide-react";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CATEGORY_ICON, Chip, KaeruSays, PageTitle } from "@/components/okaeri/bits";
 import { ItemGrid } from "@/components/okaeri/ItemCard";
 import { Tx, useApp } from "@/lib/app-state";
@@ -45,6 +45,16 @@ function SearchPage() {
   const { items, ts } = useApp();
   const results = useMemo(() => searchItems(items, q, f, c, p), [items, q, f, c, p]);
   const set = (p: Partial<S>) => navigate({ search: (prev) => ({ ...prev, ...p }), replace: true });
+  // Keep typed text local so Japanese IME input is not interrupted; sync to the URL after typing pauses.
+  const [text, setText] = useState(q);
+  const composing = useRef(false);
+  useEffect(() => { if (!composing.current) setText(q); }, [q]);
+  useEffect(() => {
+    if (composing.current || text === q) return;
+    const t = setTimeout(() => set({ q: text || undefined }), 250);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [text]);
 
   return (
     <div>
@@ -53,15 +63,17 @@ function SearchPage() {
         <Search className="size-5 shrink-0 text-muted-foreground" aria-hidden />
         <input
           type="search"
-          value={q}
+          value={text}
           autoFocus
-          onChange={(e) => set({ q: e.target.value || undefined })}
+          onChange={(e) => setText(e.target.value)}
+          onCompositionStart={() => { composing.current = true; }}
+          onCompositionEnd={(e) => { composing.current = false; setText(e.currentTarget.value); }}
           placeholder={ts("search_ph")}
           aria-label={ts("search_title")}
           className="min-w-0 flex-1 bg-transparent py-1 text-base outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
         />
-        {q && (
-          <button type="button" onClick={() => set({ q: undefined })} aria-label="clear" className="rounded-full p-1 text-muted-foreground hover:bg-muted">
+        {text && (
+          <button type="button" onClick={() => { setText(""); set({ q: undefined }); }} aria-label="clear" className="rounded-full p-1 text-muted-foreground hover:bg-muted">
             <X className="size-4" />
           </button>
         )}
