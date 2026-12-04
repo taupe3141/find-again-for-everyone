@@ -19,7 +19,7 @@ export type Category = (typeof CATEGORIES)[number];
 export { SPECIAL_PLACES as PLACES } from "./classrooms";
 export type { SpecialPlace as PlaceKey } from "./classrooms";
 
-export const STORED_AT = ["staff", "self", "spot", "other"] as const;
+export const STORED_AT = ["staff", "spot", "self", "other"] as const;
 export type StoredAt = (typeof STORED_AT)[number];
 
 export type ItemKind = "found" | "lost";

@@ -24,7 +24,7 @@ export function LoginScreen() {
   return (
     <div className="mx-auto max-w-md py-6">
       <div className="mb-5 flex items-center gap-3">
-        <img src={kaeru} alt="" width={64} height={64} className="size-16" />
+        <img src={kaeru} alt="" className="h-16 w-auto shrink-0 object-contain" />
         <div>
           <h1 className="text-2xl text-ink"><Tx k="login_title" /></h1>
           <p className="text-sm text-muted-foreground"><Tx k="login_desc" /></p>

@@ -23,12 +23,7 @@ import fukurou from "@/assets/fukurou.png";
 import inu from "@/assets/inu.png";
 
 export type Mascot = "kaeru" | "tsubame" | "fukurou" | "inu";
-const MASCOT: Record<Mascot, { src: string; name: TKey }> = {
-  kaeru: { src: kaeru, name: "kaeru_name" },
-  tsubame: { src: tsubame, name: "name_tsubame" },
-  fukurou: { src: fukurou, name: "name_fukurou" },
-  inu: { src: inu, name: "name_inu" },
-};
+export const MASCOT_SRC: Record<Mascot, string> = { kaeru, tsubame, fukurou, inu };
 import { Tx, useApp } from "@/lib/app-state";
 import type { TKey } from "@/lib/i18n/extra";
 import { IMAGES } from "@/lib/seed";
@@ -140,14 +135,12 @@ export function ItemImage({ item, className }: { item: Item; className?: string 
 }
 
 export function KaeruSays({ k, className, children, who = "kaeru" }: { k: TKey; className?: string | undefined; children?: ReactNode; who?: Mascot }) {
-  const m = MASCOT[who];
   return (
     <div className={cn("flex items-end gap-3", className)}>
-      <img src={m.src} alt="" width={72} height={72} className="size-16 shrink-0 object-contain sm:size-[4.5rem]" />
+      <span className="flex size-16 shrink-0 items-end justify-center sm:size-[4.5rem]">
+        <img src={MASCOT_SRC[who]} alt="" className="max-h-full max-w-full object-contain" />
+      </span>
       <div className="relative flex-1 rounded-2xl rounded-bl-sm border border-found/40 bg-found-soft px-4 py-3 text-sm">
-        <p className="mb-0.5 text-xs font-bold text-found-strong">
-          <Tx k={m.name} />
-        </p>
         <p className="text-ink">
           <Tx k={k} />
         </p>

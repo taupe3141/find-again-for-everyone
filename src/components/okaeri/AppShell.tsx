@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Bell, ClipboardList, HelpCircle, Home, PenLine, Plus, Search, Settings, Type } from "lucide-react";
 import type { ReactNode } from "react";
-import kaeru from "@/assets/kaeru.png";
+import { LogoMark } from "./Logo";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tx, useApp } from "@/lib/app-state";
 import type { TKey } from "@/lib/i18n/extra";
@@ -46,7 +46,7 @@ function Header() {
     <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur">
       <div className="mx-auto flex h-14 max-w-5xl items-center gap-2 px-4">
         <Link to="/" className="flex items-center gap-2" aria-label="OKAERI">
-          <img src={kaeru} alt="" width={36} height={36} className="size-9" />
+          <LogoMark className="size-9" />
           <span className="font-display text-lg font-bold tracking-wide text-ink">OKAERI</span>
         </Link>
         <nav aria-label={ts("nav_main")} className="ml-6 hidden items-center gap-1 md:flex">

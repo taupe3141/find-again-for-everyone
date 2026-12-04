@@ -148,6 +148,8 @@ function PostPage() {
         })}
       </div>
 
+      <KaeruSays k={lost ? "say_inu" : "say_tsubame"} who={lost ? "inu" : "tsubame"} className="mt-4" />
+
       <form onSubmit={submit} className="mt-5 space-y-5" noValidate>
         <div>
           <Label k="post_photo" optional={lost} />
@@ -228,6 +230,11 @@ function PostPage() {
                 <label key={s} className={cn("flex cursor-pointer items-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-bold", storedAt === s ? "border-primary bg-found-soft text-ink" : "border-border bg-card text-ink hover:bg-muted")}>
                   <input type="radio" name="stored-at" value={s} checked={storedAt === s} onChange={() => setStoredAt(s)} className="accent-[var(--primary)]" />
                   <Tx k={`store_${s}` as TKey} />
+                  {(s === "staff" || s === "spot") && (
+                    <span className="ml-auto inline-flex shrink-0 items-center gap-0.5 rounded-full bg-accent px-2 py-0.5 text-[0.7rem] font-bold text-accent-foreground">
+                      <Star className="size-3" aria-hidden /> <Tx k="store_recommend" />
+                    </span>
+                  )}
                 </label>
               ))}
             </div>
@@ -276,7 +283,6 @@ function PostPage() {
         </button>
       </form>
 
-      <KaeruSays k={lost ? "say_inu" : "say_tsubame"} who={lost ? "inu" : "tsubame"} className="mt-8" />
     </div>
   );
 }
