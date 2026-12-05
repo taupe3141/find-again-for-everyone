@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import { Megaphone, PenLine, Users } from "lucide-react";
 import kaeru from "@/assets/kaeru.png";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -17,14 +18,17 @@ const STEPS: { t: TKey; b: TKey; icon?: typeof Megaphone }[] = [
 
 /** First-visit guide by Kaeru-sensei. 4 steps, skippable, reopenable from Settings. */
 export function Walkthrough() {
+  const navigate = useNavigate();
   const { hydrated, settings, updateSettings, ts } = useApp();
   const [step, setStep] = useState(0);
   const open = hydrated && !settings.guideSeen;
   const close = () => {
     updateSettings({ guideSeen: true });
     setStep(0);
+    void navigate({ to: "/" });
   };
-  const s = STEPS[step] ?? STEPS[0]!;
+  const s = STEPS[step] ?? STEPS[0];
+  if (!s) return null;
   const last = step === STEPS.length - 1;
   const Icon = s.icon;
 

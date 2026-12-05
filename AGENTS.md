@@ -35,3 +35,4 @@ use the editor.
 - AI features (photo auto-fill, handwriting match) run in `src/lib/ai.functions.ts` server functions through the Lovable AI Gateway SDK; never call models from the browser.
 - Search logic is pure in `src/lib/search.ts` (normalizes kana/width, searches every language + furigana readings) and is covered by `search.test.ts`.
 - Place lists (classrooms + special places) live only in `src/lib/classrooms.ts` and are reused by post, search filter and staff shelves; special places are i18n keys so every language reads them.
+- Keep guide exit handling in Walkthrough's shared close callback so completion, skip, and dismissal persist the same state and navigate consistently.

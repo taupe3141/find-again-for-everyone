@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Camera, Check, HelpCircle, Loader2, Megaphone, PackageSearch, Shield, Sparkles } from "lucide-react";
+import { Camera, Check, HelpCircle, Loader2, Megaphone, PackageSearch, Shield, Sparkles, Star } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { CATEGORY_ICON, Chip, KaeruSays, PageTitle } from "@/components/okaeri/bits";
