@@ -22,9 +22,5 @@ export function makeSeedItems(): Item[] {
 }
 
 export function makeSeedNotices(): Notice[] {
-  return [
-    { id: "n1", type: "comment", itemId: "l1", date: "2026-11-07", read: false },
-    { id: "n2", type: "match", itemId: "f1", date: "2026-11-06", read: false },
-    { id: "n3", type: "deadline", date: "2026-11-01", read: true },
-  ];
+  return [];
 }

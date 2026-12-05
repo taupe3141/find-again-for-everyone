@@ -1,5 +1,6 @@
 // Phase-2 strings (high-school UI). Japanese is the source; other languages fall back to English.
 import type { DictKey } from "./ja";
+import { phaseJa, phaseEn, phaseOther } from "./phase-one";
 
 export const extraJa = {
   nav_search: "さがす",
@@ -24,7 +25,7 @@ export const extraJa = {
   kaeru_home: "おっ、{新|あたら}しい{落|お}とし{物|もの}が{届|とど}いてるケロ！{心当|こころあ}たりないかチェックしよう。",
   kaeru_whose: "{名前|なまえ}のない{落|お}とし{物|もの}たちだケロ。{見覚|みおぼ}えがあったら「これ{私|わたし}かも！」を{押|お}してね。",
   kaeru_post: "{写真|しゃしん}を{撮|と}るだけで、AIが{特徴|とくちょう}を{書|か}いてくれるケロ。",
-  kaeru_hw: "{名前|なまえ}のない{字|じ}、だれの{字|じ}かAIと{一緒|いっしょ}に{推理|すいり}しようケロ！",
+  kaeru_hw: "{誰|だれ}の{字|じ}か{調|しら}べたい{筆跡|ひっせき}を、AIと{一緒|いっしょ}に{見比|みくら}べようケロ！",
   whose_me: "これ{私|わたし}かも！",
   whose_meDone: "{心当|こころあ}たりを{送|おく}りました",
   whose_count: "%n% {人|にん}が{心当|こころあ}たりあり",
@@ -189,6 +190,7 @@ export const extraJa = {
   wtT_3b: "{受|う}け{取|と}った{人|ひと}を{選|えら}び、{返却済|へんきゃくず}みにします。{紙|かみ}の{台帳|だいちょう}への{転記|てんき}は{不要|ふよう}です。",
   wtT_4t: "{印刷|いんさつ}・{出力|しゅつりょく}",
   wtT_4b: "{期間|きかん}・{状態|じょうたい}・{保管場所|ほかんばしょ}などを{選|えら}んで{印刷|いんさつ}・PDF・CSVに{出力|しゅつりょく}します。{生徒|せいと}の{機能|きのう}もメニューから{使|つか}えます。",
+  ...phaseJa,
 } as const;
 
 export type ExtraKey = keyof typeof extraJa;
@@ -383,6 +385,7 @@ export const extraEn: Record<ExtraKey, string> = {
   wtT_3b: "Pick who received it and tap Returned. No paper ledger needed.",
   wtT_4t: "Print & export",
   wtT_4b: "Choose period, status, storage and more, then print, save PDF or CSV. Student features are in the menu too!",
+  ...phaseEn,
 };
 
 const extraZh: Extra = {
@@ -686,5 +689,8 @@ const extraKo: Extra = {
 };
 
 export const EXTRA: Record<string, Extra> = {
-  ja: extraJa, en: extraEn, zh: extraZh, es: extraEs, tl: extraTl, vi: extraVi, pt: extraPt, ko: extraKo,
+  ja: extraJa, en: extraEn,
+  zh: { ...extraZh, ...phaseOther["zh"] }, es: { ...extraEs, ...phaseOther["es"] },
+  tl: { ...extraTl, ...phaseOther["tl"] }, vi: { ...extraVi, ...phaseOther["vi"] },
+  pt: { ...extraPt, ...phaseOther["pt"] }, ko: { ...extraKo, ...phaseOther["ko"] },
 };

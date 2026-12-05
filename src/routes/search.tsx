@@ -59,6 +59,7 @@ function SearchPage() {
   return (
     <div>
       <PageTitle k="search_title" icon={Search} />
+      {results.length > 0 && <KaeruSays k="say_fukurou_search" who="fukurou" pose="magnifier" className="mb-4" />}
       <div className="flex items-center gap-2 rounded-full border-2 border-ink bg-card px-4 py-2 shadow-soft">
         <Search className="size-5 shrink-0 text-muted-foreground" aria-hidden />
         <input
@@ -113,7 +114,7 @@ function SearchPage() {
         <ItemGrid items={results} />
       ) : (
         <div className="space-y-4">
-          <KaeruSays k="search_none" />
+          <KaeruSays k="search_none" who="inu" pose="notebook" />
           <Link to="/post" search={{ kind: "lost" }} className="inline-flex items-center gap-2 rounded-full bg-lost px-5 py-2.5 text-sm font-bold text-primary-foreground hover:brightness-95">
             <Megaphone className="size-4" aria-hidden /> <Tx k="lost_new" />
           </Link>

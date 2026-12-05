@@ -22,6 +22,11 @@ import tsubame from "@/assets/tsubame.png";
 import fukurou from "@/assets/fukurou.png";
 import inu from "@/assets/inu.png";
 
+import swallowCamera from "@/assets/swallow-camera.jpg.asset.json";
+import dogNotebook from "@/assets/dog-notebook.jpg.asset.json";
+import owlMagnifier from "@/assets/owl-magnifier.jpg.asset.json";
+import dogSmile from "@/assets/dog-smile.jpg.asset.json";
+export const POSE_SRC = { camera: swallowCamera.url, notebook: dogNotebook.url, magnifier: owlMagnifier.url, smile: dogSmile.url };
 export type Mascot = "kaeru" | "tsubame" | "fukurou" | "inu";
 export const MASCOT_SRC: Record<Mascot, string> = { kaeru, tsubame, fukurou, inu };
 import { Tx, useApp } from "@/lib/app-state";
@@ -134,11 +139,11 @@ export function ItemImage({ item, className }: { item: Item; className?: string 
   );
 }
 
-export function KaeruSays({ k, className, children, who = "kaeru" }: { k: TKey; className?: string | undefined; children?: ReactNode; who?: Mascot }) {
+export function KaeruSays({ k, className, children, who = "kaeru", pose }: { pose?: keyof typeof POSE_SRC | undefined; k: TKey; className?: string | undefined; children?: ReactNode; who?: Mascot }) {
   return (
     <div className={cn("flex items-end gap-3", className)}>
       <span className="flex size-16 shrink-0 items-end justify-center sm:size-[4.5rem]">
-        <img src={MASCOT_SRC[who]} alt="" className="max-h-full max-w-full object-contain" />
+        <img src={pose ? POSE_SRC[pose] : MASCOT_SRC[who]} alt="" className="max-h-full max-w-full object-contain" />
       </span>
       <div className="relative flex-1 rounded-2xl rounded-bl-sm border border-found/40 bg-found-soft px-4 py-3 text-sm">
         <p className="text-ink">

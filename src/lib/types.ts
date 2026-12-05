@@ -92,7 +92,7 @@ export type Notice = {
   score?: number | undefined;
 };
 
-export type HandSample = { id: string; name: string; image: string };
+export type HandSample = { id: string; name: string; image: string; ownerId?: string; cls?: string };
 
 export type TextSize = "s" | "m" | "l";
 export const TEXT_SIZE_PX: Record<TextSize, number> = { s: 14, m: 16, l: 19 };

@@ -2,6 +2,7 @@ import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, u
 import { fill, isLang, LANG_LOCALE, LANGS, parseRuby, stripRuby, type Lang } from "./i18n";
 import type { TKey } from "./i18n/extra";
 import { lookup } from "./i18n/lookup";
+import { ownSamples, removeLegacyNotices } from "./handwriting";
 import { findMatches } from "./matching";
 import { checkComment, type ModResult } from "./moderation";
 import { makeSeedItems, makeSeedNotices } from "./seed";
@@ -67,7 +68,7 @@ type Ctx = {
   toggleClaim: (itemId: string) => boolean;
   markAllRead: () => void;
   markRead: (id: string) => void;
-  addSample: (name: string, image: string) => void;
+  addSample: (image: string, replaceId?: string) => void;
   removeSample: (id: string) => void;
 };
 
@@ -87,7 +88,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const s = load<HandSample[]>(K.samples);
     const st = load<Partial<Settings>>(K.settings);
     if (i) setItems(i);
-    if (n) setNotices(n);
+    if (n) setNotices(removeLegacyNotices(n));
     if (s) setSamples(s);
     const u = load<Person>(K.user);
     if (u) setUser(u);
@@ -214,8 +215,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
       markAllRead: () => setNotices((p) => p.map((n) => ({ ...n, read: true }))),
       markRead: (id) => setNotices((p) => p.map((n) => (n.id === id ? { ...n, read: true } : n))),
-      addSample: (name, image) => setSamples((p) => [{ id: uid(), name, image }, ...p]),
-      removeSample: (id) => setSamples((p) => p.filter((s) => s.id !== id)),
+      addSample: (image, replaceId) => {
+        if (!user) return;
+        setSamples((p) => {
+          if (replaceId) return p.map((s) => s.id === replaceId && s.ownerId === user.id ? { ...s, image } : s);
+          return [{ id: uid(), name: user.name, cls: user.cls, ownerId: user.id, image }, ...p];
+        });
+      },
+      removeSample: (id) => {
+        if (!user || !ownSamples(samples, user.id).some((s) => s.id === id)) return;
+        setSamples((p) => p.filter((s) => s.id !== id));
+      },
     };
   }, [hydrated, items, notices, samples, settings, user, furiganaOn, pushNotice]);
 

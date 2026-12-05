@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Bell, CalendarClock, CheckCheck, HandHeart, MessageCircle, Send, Sparkles } from "lucide-react";
-import { PageTitle } from "@/components/okaeri/bits";
+import { POSE_SRC, PageTitle } from "@/components/okaeri/bits";
 import { Tx, useApp } from "@/lib/app-state";
 import type { TKey } from "@/lib/i18n/extra";
 import type { NoticeType } from "@/lib/types";
@@ -50,7 +50,7 @@ function NoticesPage() {
             const Icon = m.icon;
             const body = (
               <>
-                <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-full", m.cls)}><Icon className="size-5" aria-hidden /></span>
+                <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-full", m.cls)}>{n.type === "match" || n.type === "matchFound" ? <img src={POSE_SRC.smile} alt="" className="h-full w-full object-contain" /> : <Icon className="size-5" aria-hidden />}</span>
                 <span className="min-w-0 flex-1">
                   <span className={cn("block text-sm text-ink", !n.read && "font-bold")}><Tx k={m.k} /></span>
                   <span className="block text-xs text-muted-foreground">{fmtDate(n.date)}{n.score ? <> · <Tx k="match_score" vars={{ n: n.score }} /></> : null}</span>

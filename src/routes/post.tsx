@@ -148,7 +148,7 @@ function PostPage() {
         })}
       </div>
 
-      <KaeruSays k={lost ? "say_inu" : "say_tsubame"} who={lost ? "inu" : "tsubame"} className="mt-4" />
+      <KaeruSays k={lost ? "say_inu" : "say_tsubame"} who={lost ? "inu" : "tsubame"} pose={lost ? "notebook" : "camera"} className="mt-4" />
 
       <form onSubmit={submit} className="mt-5 space-y-5" noValidate>
         <div>
