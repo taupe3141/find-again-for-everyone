@@ -36,3 +36,7 @@ use the editor.
 - Search logic is pure in `src/lib/search.ts` (normalizes kana/width, searches every language + furigana readings) and is covered by `search.test.ts`.
 - Place lists (classrooms + special places) live only in `src/lib/classrooms.ts` and are reused by post, search filter and staff shelves; special places are i18n keys so every language reads them.
 - Keep guide exit handling in Walkthrough's shared close callback so completion, skip, and dismissal persist the same state and navigate consistently.
+- Keep action-pose assets optional in the shared mascot renderer so original illustrations remain available and all poses preserve their aspect ratio.
+- Handwriting samples carry prototype person ownership; only owner images appear in the registry, and unattributed legacy samples are excluded rather than assigned to the current person.
+- Keep classroom-aware handwriting ranking pure in `src/lib/handwriting.ts`: use the best sample per person, keep visual similarity unchanged, and batch all eligible samples through the existing server function.
+- Keep phase-one handwriting translations in `src/lib/i18n/phase-one.ts`, merged into the shared dictionaries; randomized fortunes are explicitly entertainment, not AI personality inference.

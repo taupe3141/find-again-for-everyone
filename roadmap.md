@@ -6,7 +6,8 @@
 - [x] "みんなで特定掲示板" rename, required badges, where-you-left-it choice + 職員室に届けた！ button
 - [x] 4 characters in screens (カエル=home/guide, ツバメ=found post, フクロウ=handwriting AI, イヌ=lost request)
 - [x] Search box keeps Japanese IME input (local text, URL synced after pause)
-- [ ] Phase ①: search mascot states and uploaded action poses
-- [ ] Phase ①: handwriting wording, own samples, varied prompts, playful fortune, classroom-aware ranking
-- [ ] Phase ①: remove initial sample notices, preserve real notices, verify
+- [x] Phase ①: search mascot states and uploaded action poses
+- [x] Phase ①: handwriting wording, own samples, varied prompts, playful fortune, classroom-aware ranking
+- [x] Phase ①: remove initial sample notices, preserve real notices, verify
+- [x] Keep walkthrough illustrations at their natural aspect ratio (additional request)
 - [ ] Share posts between devices (needs accounts + database; next phase)

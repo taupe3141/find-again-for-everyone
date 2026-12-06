@@ -36,11 +36,10 @@ export function Walkthrough() {
     <Dialog open={open} onOpenChange={(o) => !o && close()}>
       <DialogContent className="max-h-[92dvh] overflow-y-auto rounded-3xl border-0 p-0 sm:max-w-md">
         <div className="flex items-end gap-3 rounded-t-3xl bg-found-soft px-5 pt-5">
-          <img src={kaeru} alt="" className="size-24 shrink-0 translate-y-2" />
-          <div className="pb-4">
-            <p className="text-xs font-bold text-found-strong">
-              <Tx k="kaeru_name" />
-            </p>
+          <span className="flex size-24 shrink-0 items-end justify-center translate-y-2">
+            <img src={kaeru} alt="" className="h-auto max-h-full w-auto max-w-full object-contain" />
+          </span>
+          <div className="min-w-0 pb-4">
             <DialogTitle className="flex items-center gap-2 text-xl text-ink">
               {Icon && <Icon className="size-5 text-primary" aria-hidden />}
               <Tx k={s.t} />
