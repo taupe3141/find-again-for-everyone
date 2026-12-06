@@ -10,4 +10,5 @@
 - [x] Phase ①: handwriting wording, own samples, varied prompts, playful fortune, classroom-aware ranking
 - [x] Phase ①: remove initial sample notices, preserve real notices, verify
 - [x] Keep walkthrough illustrations at their natural aspect ratio (additional request)
+- [x] Replace the four action poses with uploaded transparent PNG versions
 - [ ] Share posts between devices (needs accounts + database; next phase)

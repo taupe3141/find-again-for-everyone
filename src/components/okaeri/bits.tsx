@@ -22,10 +22,10 @@ import tsubame from "@/assets/tsubame.png";
 import fukurou from "@/assets/fukurou.png";
 import inu from "@/assets/inu.png";
 
-import swallowCamera from "@/assets/swallow-camera.jpg.asset.json";
-import dogNotebook from "@/assets/dog-notebook.jpg.asset.json";
-import owlMagnifier from "@/assets/owl-magnifier.jpg.asset.json";
-import dogSmile from "@/assets/dog-smile.jpg.asset.json";
+import swallowCamera from "@/assets/swallow-camera-transparent.png.asset.json";
+import dogNotebook from "@/assets/dog-notebook-transparent.png.asset.json";
+import owlMagnifier from "@/assets/owl-magnifier-transparent.png.asset.json";
+import dogSmile from "@/assets/dog-smile-transparent.png.asset.json";
 export const POSE_SRC = { camera: swallowCamera.url, notebook: dogNotebook.url, magnifier: owlMagnifier.url, smile: dogSmile.url };
 export type Mascot = "kaeru" | "tsubame" | "fukurou" | "inu";
 export const MASCOT_SRC: Record<Mascot, string> = { kaeru, tsubame, fukurou, inu };
