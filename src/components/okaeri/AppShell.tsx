@@ -1,52 +1,77 @@
 import { Link } from "@tanstack/react-router";
-import { Bell, ClipboardList, HelpCircle, Home, PenLine, Plus, Search, Settings, Type } from "lucide-react";
-import type { ReactNode } from "react";
-import { LogoMark } from "./Logo";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Bell,
+  ClipboardList,
+  MessageCircleQuestion,
+  PenLine,
+  PlusCircle,
+  Search,
+  Settings,
+  SlidersHorizontal,
+} from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { LogoMark } from "@/components/okaeri/Logo";
 import { Tx, useApp } from "@/lib/app-state";
 import type { TKey } from "@/lib/i18n/extra";
 import { FuriganaToggle, LangPicker, SizePicker } from "./DisplayControls";
 import { LoginScreen } from "./LoginScreen";
 import { Walkthrough } from "./Walkthrough";
 
-const NAV = [
-  { to: "/", k: "nav_home", icon: Home },
-  { to: "/search", k: "nav_search", icon: Search },
-  { to: "/post", k: "nav_post", icon: Plus },
-  { to: "/whose", k: "nav_whose", icon: HelpCircle },
+// すでに extra.ts に定義されているキーだけを使用
+const NAV: { to: string; k: TKey; icon: typeof Search }[] = [
+  { to: "/", k: "nav_search", icon: Search },
+  { to: "/board", k: "nav_whose", icon: MessageCircleQuestion },
+  { to: "/post", k: "nav_post", icon: PlusCircle },
   { to: "/handwriting", k: "nav_ai", icon: PenLine },
-] as const satisfies readonly { to: string; k: TKey; icon: unknown }[];
+];
 
+// DisplayControls.tsx の既存パーツをまとめたポップオーバー
 function DisplayPopover() {
   const { ts } = useApp();
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onClickOutside = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", onClickOutside);
+    return () => document.removeEventListener("mousedown", onClickOutside);
+  }, [open]);
+
   return (
-    <Popover>
-      <PopoverTrigger
-        aria-label={ts("a11y_title")}
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-label={ts("a11y_size")}
         className="inline-flex size-10 items-center justify-center rounded-full text-ink hover:bg-muted"
       >
-        <Type className="size-5" aria-hidden />
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 space-y-3 rounded-2xl">
-        <p className="font-display text-base font-bold text-ink">
-          <Tx k="a11y_title" />
-        </p>
-        <SizePicker />
-        <FuriganaToggle />
-        <LangPicker compact />
-      </PopoverContent>
-    </Popover>
+        <SlidersHorizontal className="size-5" aria-hidden />
+      </button>
+      {open && (
+        <div className="absolute right-0 top-12 z-50 w-72 space-y-4 rounded-2xl border border-border bg-card p-4 shadow-lg">
+          <LangPicker compact />
+          <SizePicker />
+          <FuriganaToggle />
+        </div>
+      )}
+    </div>
   );
 }
 
 function Header() {
-  const { notices, settings, updateSettings, ts, user, isTeacher } = useApp();
+  const { user, isTeacher, notices, settings, updateSettings, ts } = useApp();
   const unread = notices.filter((n) => !n.read).length;
   return (
-    <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur">
-      <div className="mx-auto flex h-14 max-w-5xl items-center gap-2 px-4">
+    <header className="sticky top-0 z-30 border-b border-border bg-card/90 backdrop-blur">
+      <div className="mx-auto flex h-14 max-w-5xl items-center px-4">
         <Link to="/" className="flex items-center gap-2" aria-label="OKAERI">
-          <LogoMark className="size-9" />
+          <LogoMark className="size-8" />
           <span className="font-display text-lg font-bold tracking-wide text-ink">OKAERI</span>
         </Link>
         <nav aria-label={ts("nav_main")} className="ml-6 hidden items-center gap-1 md:flex">
@@ -63,12 +88,18 @@ function Header() {
         </nav>
         <div className="ml-auto flex items-center">
           {isTeacher && (
-            <Link to="/staff" className="mr-1 inline-flex items-center gap-1 rounded-full bg-ink px-3 py-1.5 text-xs font-bold text-primary-foreground">
+            <Link
+              to="/staff"
+              className="mr-1 inline-flex items-center gap-1 rounded-full bg-ink px-3 py-1.5 text-xs font-bold text-primary-foreground shadow-sm"
+            >
               <ClipboardList className="size-4" aria-hidden /> <Tx k="staff_nav" />
             </Link>
           )}
           {user && (
-            <Link to="/settings" className="mr-1 hidden max-w-40 truncate rounded-full bg-primary-soft px-2.5 py-1 text-xs font-bold text-primary sm:inline-block">
+            <Link
+              to="/settings"
+              className="mr-1 hidden max-w-40 truncate rounded-full bg-primary-soft px-2.5 py-1 text-xs font-bold text-primary sm:inline-block"
+            >
               {user.cls} {user.name}
             </Link>
           )}
@@ -109,14 +140,26 @@ function Header() {
 }
 
 function BottomNav() {
-  const { ts } = useApp();
+  const { ts, isTeacher } = useApp();
+
+  // 先生の場合は下部ナビに「台帳」を含める（5項目）、生徒は4項目
+  const navItems = isTeacher
+    ? [
+        { to: "/", k: "nav_search" as TKey, icon: Search },
+        { to: "/board", k: "nav_whose" as TKey, icon: MessageCircleQuestion },
+        { to: "/post", k: "nav_post" as TKey, icon: PlusCircle },
+        { to: "/staff", k: "staff_nav" as TKey, icon: ClipboardList },
+        { to: "/handwriting", k: "nav_ai" as TKey, icon: PenLine },
+      ]
+    : NAV;
+
   return (
     <nav
       aria-label={ts("nav_main")}
       className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
     >
-      <ul className="mx-auto grid max-w-lg grid-cols-5">
-        {NAV.map((n) => {
+      <ul className={`mx-auto grid max-w-lg ${isTeacher ? "grid-cols-5" : "grid-cols-4"}`}>
+        {navItems.map((n) => {
           const Icon = n.icon;
           const center = n.to === "/post";
           return (
