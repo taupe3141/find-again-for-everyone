@@ -6,6 +6,7 @@ import { ownSamples, removeLegacyNotices } from "./handwriting";
 import { findMatches } from "./matching";
 import { checkComment, type ModResult } from "./moderation";
 import { makeSeedItems, makeSeedNotices } from "./seed";
+import { SHELVES } from "./classrooms";
 import { TEXT_SIZE_PX, type HandSample, type Item, type LocText, type Notice, type NoticeType, type Person, type StoredAt, type TextSize } from "./types";
 
 export type Settings = { lang: Lang; size: TextSize; furigana: boolean; guideSeen: boolean };
@@ -17,6 +18,8 @@ const K = {
   samples: "okaeri.samples.v1",
   settings: "okaeri.settings.v1",
   user: "okaeri.user.v1",
+  customShelves: "okaeri.custom_shelves.v1",
+  customPlaces: "okaeri.custom_places.v1",
 };
 
 function load<T>(key: string): T | null {
@@ -48,6 +51,13 @@ type Ctx = {
   settings: Settings;
   user: Person | null;
   isTeacher: boolean;
+  customShelves: string[];
+  customPlaces: string[];
+  allShelves: string[];
+  addCustomShelf: (name: string) => boolean;
+  removeCustomShelf: (name: string) => { ok: boolean; reason?: string };
+  addCustomPlace: (name: string) => boolean;
+  removeCustomPlace: (name: string) => boolean;
   login: (p: Omit<Person, "id">) => void;
   logout: () => void;
   setShelf: (itemId: string, shelf: string) => void;
@@ -56,9 +66,7 @@ type Ctx = {
   setCommentHidden: (itemId: string, commentId: string, hidden: boolean) => void;
   furiganaOn: boolean;
   locale: string;
-  /** String with furigana markup, variables filled. */
   tr: (k: TKey, vars?: Record<string, string | number>) => string;
-  /** Plain string (no furigana) for placeholders, aria labels, toasts. */
   ts: (k: TKey, vars?: Record<string, string | number>) => string;
   locPlain: (v: LocText) => string;
   fmtDate: (d: string | Date, opts?: Intl.DateTimeFormatOptions) => string;
@@ -81,15 +89,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [samples, setSamples] = useState<HandSample[]>([]);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [user, setUser] = useState<Person | null>(null);
+  const [customShelves, setCustomShelves] = useState<string[]>([]);
+  const [customPlaces, setCustomPlaces] = useState<string[]>([]);
 
   useEffect(() => {
     const i = load<Item[]>(K.items);
     const n = load<Notice[]>(K.notices);
     const s = load<HandSample[]>(K.samples);
     const st = load<Partial<Settings>>(K.settings);
+    const cs = load<string[]>(K.customShelves);
+    const cp = load<string[]>(K.customPlaces);
     if (i) setItems(i);
     if (n) setNotices(removeLegacyNotices(n));
     if (s) setSamples(s);
+    if (cs) setCustomShelves(cs);
+    if (cp) setCustomPlaces(cp);
     const u = load<Person>(K.user);
     if (u) setUser(u);
     if (st) {
@@ -106,6 +120,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => { if (hydrated) save(K.notices, notices); }, [hydrated, notices]);
   useEffect(() => { if (hydrated) save(K.samples, samples); }, [hydrated, samples]);
   useEffect(() => { if (hydrated) save(K.settings, settings); }, [hydrated, settings]);
+  useEffect(() => { if (hydrated) save(K.customShelves, customShelves); }, [hydrated, customShelves]);
+  useEffect(() => { if (hydrated) save(K.customPlaces, customPlaces); }, [hydrated, customPlaces]);
   useEffect(() => {
     if (!hydrated) return;
     if (user) save(K.user, user);
@@ -126,6 +142,36 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
   const patch = (id: string, f: (i: Item) => Item) => setItems((p) => p.map((x) => (x.id === id ? f(x) : x)));
 
+  const allShelves = useMemo(() => Array.from(new Set([...SHELVES, ...customShelves])), [customShelves]);
+
+  const addCustomShelf = useCallback((name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed || allShelves.includes(trimmed)) return false;
+    setCustomShelves((p) => [...p, trimmed]);
+    return true;
+  }, [allShelves]);
+
+  const removeCustomShelf = useCallback((name: string) => {
+    const count = items.filter((i) => i.shelf === name).length;
+    if (count > 0) {
+      return { ok: false, reason: `現在 ${count} 件の落とし物が保管されているため削除できません。` };
+    }
+    setCustomShelves((p) => p.filter((s) => s !== name));
+    return { ok: true };
+  }, [items]);
+
+  const addCustomPlace = useCallback((name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed || customPlaces.includes(trimmed)) return false;
+    setCustomPlaces((p) => [...p, trimmed]);
+    return true;
+  }, [customPlaces]);
+
+  const removeCustomPlace = useCallback((name: string) => {
+    setCustomPlaces((p) => p.filter((x) => x !== name));
+    return true;
+  }, []);
+
   const value = useMemo<Ctx>(() => {
     const lang = settings.lang;
     const locale = LANG_LOCALE[lang];
@@ -138,6 +184,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       samples,
       user,
       isTeacher: user?.role === "teacher",
+      customShelves,
+      customPlaces,
+      allShelves,
+      addCustomShelf,
+      removeCustomShelf,
+      addCustomPlace,
+      removeCustomPlace,
       login: (p) => setUser({ ...p, id: `${p.role}:${p.cls}:${p.name}` }),
       logout: () => setUser(null),
       setShelf: (id, shelf) => patch(id, (i) => ({ ...i, shelf })),
@@ -170,10 +223,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         };
         setItems((p) => [item, ...p]);
         pushNotice("posted", id, user?.id);
-        // Tell both sides when a lost request and a found item look alike.
         for (const m of findMatches(item, items)) {
           if (item.kind === "found") {
-            // The person who lost it hears that something similar arrived.
             pushNotice("match", id, m.item.ownerId, m.score);
           } else {
             pushNotice("match", m.item.id, user?.id, m.score);
@@ -227,7 +278,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setSamples((p) => p.filter((s) => s.id !== id));
       },
     };
-  }, [hydrated, items, notices, samples, settings, user, furiganaOn, pushNotice]);
+  }, [hydrated, items, notices, samples, settings, user, furiganaOn, pushNotice, customShelves, customPlaces, allShelves, addCustomShelf, removeCustomShelf, addCustomPlace, removeCustomPlace]);
 
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }
@@ -238,7 +289,6 @@ export function useApp() {
   return c;
 }
 
-/** Renders text with furigana markup; ruby is shown only when Japanese + furigana ON. */
 export function Rt({ text }: { text: string }) {
   const { furiganaOn } = useApp();
   if (!furiganaOn) return <>{stripRuby(text)}</>;
