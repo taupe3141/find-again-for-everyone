@@ -1,7 +1,7 @@
-import { useState, useRef } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { useRef, useState } from "react";
 import {
   CheckCircle2,
+  LogIn,
   Megaphone,
   PenLine,
   RefreshCw,
@@ -9,9 +9,10 @@ import {
   Sparkles,
   Users,
 } from "lucide-react";
+import { Link } from "@tanstack/react-router";
 import kaeru from "@/assets/kaeru.png";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Rt, Tx, useApp } from "@/lib/app-state";
 import type { TKey } from "@/lib/i18n/extra";
 import { cn } from "@/lib/utils";
@@ -30,9 +31,7 @@ const FORTUNES: TKey[] = ["hw_fortune1", "hw_fortune2", "hw_fortune3"];
 
 /** First-visit guide by Kaeru-sensei. 4 steps, skippable, reopenable from Settings. */
 export function Walkthrough() {
-  const navigate = useNavigate();
-  const app = useApp();
-  const { hydrated, settings, updateSettings, ts, user, addSample } = app;
+  const { hydrated, settings, updateSettings, ts, user, addSample } = useApp();
   const [step, setStep] = useState(0);
 
   // Step 4 handwriting state
@@ -43,10 +42,12 @@ export function Walkthrough() {
   const [fortune, setFortune] = useState<TKey>();
 
   const open = hydrated && !settings.guideSeen;
+
   const close = () => {
     updateSettings({ guideSeen: true });
     setStep(0);
-    void navigate({ to: "/" });
+    setRegistered(false);
+    setHasInk(false);
   };
 
   const s = STEPS[step] ?? STEPS[0];
@@ -55,11 +56,10 @@ export function Walkthrough() {
   const Icon = s.icon;
 
   const handleRegister = () => {
+    if (!user) return;
     const image = drawPadRef.current?.toDataUrl();
     if (!image) return;
-    if (user && addSample) {
-      addSample(image);
-    }
+    addSample(image);
     setRegistered(true);
     const picked = FORTUNES[Math.floor(Math.random() * FORTUNES.length)] ?? "hw_fortune1";
     setFortune(picked);
@@ -69,7 +69,7 @@ export function Walkthrough() {
     <Dialog open={open} onOpenChange={(o) => !o && close()}>
       <DialogContent className="max-h-[92dvh] overflow-y-auto rounded-3xl border-0 p-0 sm:max-w-md">
         <div className="flex items-end gap-3 rounded-t-3xl bg-found-soft px-5 pt-5">
-          <span className="flex size-24 shrink-0 items-end justify-center translate-y-2">
+          <span className="flex size-24 shrink-0 translate-y-2 items-end justify-center">
             <img src={kaeru} alt="" className="h-auto max-h-full w-auto max-w-full object-contain" />
           </span>
           <div className="min-w-0 pb-4">
@@ -97,40 +97,67 @@ export function Walkthrough() {
           {/* Step 4: Handwriting registration & guidance */}
           {step === 3 && (
             <div className="space-y-3 pt-1">
-              {/* Guidance card with the suggested text */}
-              <div className="rounded-2xl border border-sky/30 bg-sky-soft/60 p-3.5 space-y-2 text-xs text-ink">
+              {/* Guidance card */}
+              <div className="space-y-2 rounded-2xl border border-sky/30 bg-sky-soft/60 p-3.5 text-xs text-ink">
                 <div className="flex items-start gap-2">
-                  <span className="shrink-0 text-base" aria-hidden>💡</span>
+                  <span className="shrink-0 text-base" aria-hidden>
+                    💡
+                  </span>
                   <p className="font-bold leading-relaxed">
                     <Rt text="{自分|じぶん}の{筆跡|ひっせき}を{登録|とうろく}しておくと、{名前|なまえ}のないプリントやテストが{届|とど}いたときにAIが{持|も}ち{主|ぬし}の{候補|こうほ}として{見|み}つけてくれます！" />
                   </p>
                 </div>
                 <div className="flex items-start gap-2">
-                  <span className="shrink-0 text-base" aria-hidden>⚡</span>
-                  <p className="font-bold text-primary leading-relaxed">
+                  <span className="shrink-0 text-base" aria-hidden>
+                    ⚡
+                  </span>
+                  <p className="font-bold leading-relaxed text-primary">
                     <Rt text="{忘|わす}れないうちに、いま{登録|とうろく}しておこう！" />
                   </p>
                 </div>
-                <p className="pl-6 text-[11px] text-muted-foreground leading-normal">
+                <p className="pl-6 text-[11px] leading-normal text-muted-foreground">
                   <Rt text="※{後日|ごじつ}いつでも{筆跡画面|ひっせきがめん}や{設定|せってい}から{登録|とうろく}し{直|なお}したり、{追加|ついか}したりできます（スキップしてもOK）" />
                 </p>
               </div>
 
-              {/* Drawing area or registered fortune card */}
-              {registered ? (
+              {/* 未ログイン時は空振り登録を防ぎ、設定画面への導線を表示 */}
+              {!user ? (
+                <div className="space-y-3 rounded-2xl border border-border bg-muted/40 p-4 text-center">
+                  <p className="text-xs font-bold leading-relaxed text-ink">
+                    <Rt text="{筆跡|ひっせき}を{保存|ほぞん}するには、{先|さき}にクラスと{名前|なまえ}でログインしてね！" />
+                  </p>
+                  <Link
+                    to="/settings"
+                    onClick={close}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-primary px-4 py-2 text-xs font-bold text-primary-foreground shadow-soft hover:bg-primary/90"
+                  >
+                    <LogIn className="size-3.5" aria-hidden />
+                    <Rt text="{設定|せってい}からログインする" />
+                  </Link>
+                </div>
+              ) : registered ? (
+                /* 登録完了 & おみくじカード */
                 <div className="space-y-3 rounded-2xl border border-found/40 bg-found-soft p-4 text-center">
-                  <div className="flex items-center justify-center gap-2 text-found-strong font-bold">
-                    <CheckCircle2 className="size-5" />
-                    <span><Tx k="hw_saved" /></span>
+                  <div className="flex items-center justify-center gap-2 font-bold text-found-strong">
+                    <CheckCircle2 className="size-5" aria-hidden />
+                    <span>
+                      <Tx k="hw_saved" />
+                    </span>
                   </div>
                   {fortune && (
-                    <div className="rounded-xl bg-card p-3 shadow-xs border border-border/60">
-                      <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-accent mb-1">
-                        <Sparkles className="size-3.5" />
-                        <span><Tx k="hw_fortune" /></span>
+                    <div className="rounded-xl border border-border/60 bg-card p-3 shadow-xs">
+                      <div className="mb-1 flex items-center justify-center gap-1.5 text-xs font-bold text-accent">
+                        <Sparkles className="size-3.5" aria-hidden />
+                        <span>
+                          <Tx k="hw_fortune" />
+                        </span>
                       </div>
-                      <p className="text-sm font-bold text-ink"><Tx k={fortune} /></p>
-                      <p className="mt-1 text-[10px] text-muted-foreground"><Tx k="hw_fortuneNote" /></p>
+                      <p className="text-sm font-bold text-ink">
+                        <Tx k={fortune} />
+                      </p>
+                      <p className="mt-1 text-[10px] text-muted-foreground">
+                        <Tx k="hw_fortuneNote" />
+                      </p>
                     </div>
                   )}
                   <Button
@@ -143,26 +170,29 @@ export function Walkthrough() {
                     }}
                     className="rounded-full"
                   >
-                    <RotateCcw className="size-3.5 mr-1" />
+                    <RotateCcw className="mr-1 size-3.5" aria-hidden />
                     <Tx k="hw_rewrite" />
                   </Button>
                 </div>
               ) : (
+                /* 筆跡描画エリア */
                 <div className="space-y-2">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-bold text-ink"><Tx k="hw_prompt" /></span>
+                    <span className="font-bold text-ink">
+                      <Tx k="hw_prompt" />
+                    </span>
                     <Button
                       type="button"
                       variant="ghost"
                       size="sm"
-                      className="h-7 text-xs text-muted-foreground hover:text-ink gap-1 px-2"
+                      className="h-7 gap-1 px-2 text-xs text-muted-foreground hover:text-ink"
                       onClick={() => setPromptIndex((i) => (i + 1) % PROMPTS.length)}
                     >
-                      <RefreshCw className="size-3" />
+                      <RefreshCw className="size-3" aria-hidden />
                       <Tx k="hw_promptNext" />
                     </Button>
                   </div>
-                  <div className="rounded-lg bg-card border border-border px-3 py-1.5 text-xs font-bold text-ink">
+                  <div className="rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-bold text-ink">
                     <Tx k={PROMPTS[promptIndex] ?? "hw_prompt1"} />
                   </div>
                   <DrawPad ref={drawPadRef} onInk={setHasInk} />
@@ -170,9 +200,9 @@ export function Walkthrough() {
                     type="button"
                     disabled={!hasInk}
                     onClick={handleRegister}
-                    className="w-full rounded-full font-bold gap-1.5"
+                    className="w-full gap-1.5 rounded-full font-bold"
                   >
-                    <PenLine className="size-4" />
+                    <PenLine className="size-4" aria-hidden />
                     <Tx k="hw_save" />
                   </Button>
                 </div>
@@ -199,11 +229,11 @@ export function Walkthrough() {
           {/* Navigation buttons */}
           <div className="flex items-center gap-2">
             {step > 0 ? (
-              <Button variant="ghost" onClick={() => setStep(step - 1)}>
+              <Button type="button" variant="ghost" onClick={() => setStep(step - 1)}>
                 <Tx k="wt_back" />
               </Button>
             ) : (
-              <Button variant="ghost" onClick={close}>
+              <Button type="button" variant="ghost" onClick={close}>
                 <Tx k="wt_skip" />
               </Button>
             )}
@@ -211,6 +241,7 @@ export function Walkthrough() {
               {step + 1} / {STEPS.length}
             </span>
             <Button
+              type="button"
               className="rounded-full px-6 font-bold"
               onClick={() => (last ? close() : setStep(step + 1))}
             >
