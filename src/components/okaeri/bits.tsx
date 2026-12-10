@@ -16,7 +16,7 @@ import {
   Home as HomeIcon,
   type LucideIcon,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import kaeru from "@/assets/kaeru.png";
 import tsubame from "@/assets/tsubame.png";
 import fukurou from "@/assets/fukurou.png";
@@ -110,8 +110,6 @@ export function ItemImage({ item, className }: { item: Item; className?: string 
   const { locPlain, isTeacher } = useApp();
   const src = itemImageSrc(item);
   const Icon = CATEGORY_ICON[item.category];
-
-  // 先生なら鮮明、生徒で貴重品フラグがある場合はぼかす
   const shouldBlur = Boolean(item.valuable && !isTeacher);
 
   return (
@@ -121,22 +119,21 @@ export function ItemImage({ item, className }: { item: Item; className?: string 
           src={src}
           alt={locPlain(item.title)}
           loading="lazy"
-          className={cn("h-full w-full object-cover transition-all", shouldBlur && "scale-105 blur-md")}
+          className={cn("h-full w-full object-cover", shouldBlur && "scale-110 blur-xl")}
         />
-      ) : item.handwriting && !shouldBlur ? (
+      ) : item.handwriting && !item.valuable ? (
         <div className="flex h-full w-full items-center justify-center bg-card p-3 [background-image:repeating-linear-gradient(transparent_0_1.4rem,var(--color-sky-soft)_1.4rem_calc(1.4rem+1px))]">
           <span className="font-hand text-xl text-ink -rotate-2">{item.handwriting}</span>
         </div>
       ) : (
         <div className={cn("flex h-full w-full items-center justify-center", item.kind === "lost" ? "bg-lost-soft" : "bg-found-soft")}>
-          {!shouldBlur && <Icon className={cn("size-12", item.kind === "lost" ? "text-lost-strong" : "text-found-strong")} aria-hidden />}
+          {!item.valuable && <Icon className={cn("size-12", item.kind === "lost" ? "text-lost-strong" : "text-found-strong")} aria-hidden />}
         </div>
       )}
-      {/* 貴重品かつ生徒が見ている場合のみ、鍵/盾マークのバッジを表示 */}
-      {shouldBlur && (
-        <div className="absolute inset-0 flex items-center justify-center bg-card/20">
-          <span className="flex size-10 items-center justify-center rounded-full bg-card/90 shadow-soft">
-            <Shield className="size-5 text-ink" aria-hidden />
+      {item.valuable && (
+        <div className="absolute inset-0 flex items-center justify-center bg-card/30">
+          <span className="flex size-12 items-center justify-center rounded-full bg-card shadow-soft">
+            <Shield className="size-6 text-ink" aria-hidden />
           </span>
         </div>
       )}
@@ -144,11 +141,36 @@ export function ItemImage({ item, className }: { item: Item; className?: string 
   );
 }
 
-export function KaeruSays({ k, className, children, who = "kaeru", pose }: { pose?: keyof typeof POSE_SRC | undefined; k: TKey; className?: string | undefined; children?: ReactNode; who?: Mascot }) {
+export function KaeruSays({
+  k,
+  className,
+  children,
+  who = "kaeru",
+  pose,
+}: {
+  pose?: keyof typeof POSE_SRC | undefined;
+  k: TKey;
+  className?: string | undefined;
+  children?: ReactNode;
+  who?: Mascot;
+}) {
+  const fallback = MASCOT_SRC[who] ?? kaeru;
+  const initial = pose && POSE_SRC[pose] ? POSE_SRC[pose] : fallback;
+  const [src, setSrc] = useState(initial);
+
+  useEffect(() => {
+    setSrc(pose && POSE_SRC[pose] ? POSE_SRC[pose] : fallback);
+  }, [pose, who, fallback]);
+
   return (
     <div className={cn("flex items-end gap-3", className)}>
       <span className="flex size-16 shrink-0 items-end justify-center sm:size-[4.5rem]">
-        <img src={pose ? POSE_SRC[pose] : MASCOT_SRC[who]} alt="" className="max-h-full max-w-full object-contain" />
+        <img
+          src={src}
+          alt=""
+          onError={() => setSrc(fallback)}
+          className="max-h-full max-w-full object-contain"
+        />
       </span>
       <div className="relative flex-1 rounded-2xl rounded-bl-sm border border-found/40 bg-found-soft px-4 py-3 text-sm">
         <p className="text-ink">

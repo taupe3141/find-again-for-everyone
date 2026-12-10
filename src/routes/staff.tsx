@@ -1,21 +1,41 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { CheckCircle2, ChevronDown, ClipboardList, Download, KeyRound, LayoutGrid, Lock, Plus, Printer, Settings, Table as TableIcon, Trash2, UserCheck, UserRound, X } from "lucide-react";
-import { Fragment, useState } from "react";
+import {
+  BookOpen,
+  CheckCircle2,
+  ClipboardList,
+  Download,
+  FolderPlus,
+  KeyRound,
+  LayoutGrid,
+  List,
+  Lock,
+  Printer,
+  Search,
+  Shield,
+  Trash2,
+  UserCheck,
+  UserRound,
+  X,
+} from "lucide-react";
+import { Fragment, useEffect, useState } from "react";
 import { toast } from "sonner";
+import kaeru from "@/assets/kaeru.png";
 import { CATEGORY_ICON, ItemImage, PageTitle, StatusBadge } from "@/components/okaeri/bits";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Loc, Tx, useApp } from "@/lib/app-state";
-import { CLASSROOMS, SPECIAL_PLACES, isSpecialPlace, shelfLabel } from "@/lib/classrooms";
+import { CLASSROOMS, shelfLabel } from "@/lib/classrooms";
 import type { Item, Person } from "@/lib/types";
-import type { TKey } from "@/lib/i18n/extra";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/staff")({
   head: () => ({
     meta: [
       { title: "落とし物台帳（先生用） — OKAERI" },
-      { name: "description", content: "落とし物の保管棚管理と返却処理を行う先生専用台帳" },
+      { name: "description", content: "先生用：落とし物の一括管理、保管場所の割り当て、検索、返却完了記録、CSV・印刷出力。" },
       { property: "og:title", content: "落とし物台帳（先生用） — OKAERI" },
-      { property: "og:description", content: "落とし物の保管棚管理と返却処理を行う先生専用台帳" },
+      { property: "og:description", content: "先生用の落とし物管理台帳画面。" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -25,79 +45,382 @@ export const Route = createFileRoute("/staff")({
 
 const who = (p?: { cls: string; name: string }) => (p ? `${p.cls} ${p.name}` : null);
 
-// 標準の棚リスト
-const DEFAULT_SHELVES = ["職員室 棚A", "職員室 棚B", "職員室 棚C", "職員室 金庫", "保健室前BOX", ...CLASSROOMS];
-const SHELVES_KEY = "okaeri_custom_shelves";
-const PLACES_KEY = "okaeri_custom_places";
+// 先生用ウォークスルーのステップ定義
+const STAFF_STEPS = [
+  {
+    title: "落とし物台帳へようこそ！ケロ",
+    desc: "ここは先生専用の管理画面です。校内のすべての落とし物の状態や保管場所を一元管理できます。",
+    highlight: "まずは全体の流れをつかもう！",
+  },
+  {
+    title: "キーワード検索 & カード・一覧表の切替",
+    desc: "生徒から「水筒届いてませんか？」と聞かれたら、検索窓に名前や場所を入れて即座に検索！右上のボタンで『カード表示』と『一覧表（テーブル）』をパッと切り替えられます。",
+    highlight: "大画面での点検は一覧表、見回り時はカードが便利！",
+  },
+  {
+    title: "保管棚の管理 & 割り当て",
+    desc: "落とし物が見つかったら、職員室のどの棚に置いたかを登録します。『⚙️ 棚・場所の管理』ボタンから学校独自の新しい棚や場所も自由に追加・削除できます。",
+    highlight: "棚未定のものを優先して確認しよう！",
+  },
+  {
+    title: "返却完了の記録 & CSV・印刷",
+    desc: "生徒に返却したら『返却を記録』ボタンを押すだけで履歴が残ります。学期末の点検や保管期限（3月31日）の提出用には、印刷やCSV出力が使えます。",
+    highlight: "これで先生側の管理はバッチリです！",
+  },
+];
 
-// 先生が追加・削除した棚を保存・管理する仕組み
+// 先生用ウォークスルーモーダル
+function StaffWalkthroughDialog({
+  open,
+  onClose,
+}: {
+  open: boolean;
+  onClose: () => void;
+}) {
+  const [step, setStep] = useState(0);
+
+  const handleNext = () => {
+    if (step < STAFF_STEPS.length - 1) {
+      setStep(step + 1);
+    } else {
+      onClose();
+      setStep(0);
+    }
+  };
+
+  const handlePrev = () => {
+    if (step > 0) setStep(step - 1);
+  };
+
+  const current = STAFF_STEPS[step]!;
+  const isLast = step === STAFF_STEPS.length - 1;
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-md overflow-hidden rounded-3xl border border-border bg-card p-0 shadow-soft">
+        <div className="border-b border-border/50 bg-primary/10 px-6 pb-4 pt-6">
+          <div className="flex items-center gap-3">
+            <img src={kaeru} alt="カエル先生" className="size-12 shrink-0 object-contain" />
+            <div>
+              <p className="text-xs font-bold text-primary">先生用クイックガイド（{step + 1}/{STAFF_STEPS.length}）</p>
+              <DialogTitle className="text-base font-bold text-ink">{current.title}</DialogTitle>
+            </div>
+          </div>
+          <DialogDescription className="sr-only">{current.desc}</DialogDescription>
+        </div>
+
+        <div className="space-y-4 p-6">
+          <p className="text-sm leading-relaxed text-ink">{current.desc}</p>
+
+          <div className="rounded-2xl border border-primary/20 bg-primary/5 p-3.5">
+            <p className="text-xs font-bold text-primary">💡 ここがポイント</p>
+            <p className="mt-1 text-xs text-ink/80">{current.highlight}</p>
+          </div>
+
+          <div className="flex justify-center gap-1.5 pt-2">
+            {STAFF_STEPS.map((_, i) => (
+              <span
+                key={i}
+                className={cn(
+                  "h-1.5 rounded-full transition-all",
+                  i === step ? "w-6 bg-primary" : "w-1.5 bg-border",
+                )}
+              />
+            ))}
+          </div>
+
+          <div className="flex items-center justify-between gap-3 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="text-xs font-bold text-muted-foreground hover:text-ink"
+            >
+              スキップ
+            </button>
+            <div className="flex items-center gap-2">
+              {step > 0 && (
+                <Button variant="outline" size="sm" onClick={handlePrev} className="rounded-full text-xs">
+                  もどる
+                </Button>
+              )}
+              <Button size="sm" onClick={handleNext} className="rounded-full text-xs font-bold shadow-soft">
+                {isLast ? "台帳を使ってみる" : "つぎへ"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// 初期デフォルト保管棚
+const DEFAULT_SHELVES = [
+  "職員室 棚A（貴重品）",
+  "職員室 棚B（衣類・タオル）",
+  "職員室 棚C（文具・小物）",
+  "職員室 金庫（現金・定期）",
+  "保健室前 BOX",
+  ...CLASSROOMS,
+];
+
+// 初期デフォルト場所（特別教室）
+const DEFAULT_SPECIAL_PLACES = [
+  "体育館",
+  "グラウンド",
+  "武道場",
+  "図書室",
+  "音楽室",
+  "美術室",
+  "理科室",
+  "家庭科室",
+  "パソコン室",
+  "食堂・購買",
+  "昇降口・下駄箱",
+  "生徒会室",
+  "部室棟",
+];
+
+// localStorage用のキー
+const STORAGE_SHELVES_KEY = "okaeri_custom_shelves";
+const STORAGE_PLACES_KEY = "okaeri_custom_places";
+
+// 保管棚フック
 function useCustomShelves() {
-  const [custom, setCustom] = useState<string[]>(() => {
+  const [shelves, setShelves] = useState<string[]>(() => {
     if (typeof window === "undefined") return [];
     try {
-      const saved = localStorage.getItem(SHELVES_KEY);
+      const saved = localStorage.getItem(STORAGE_SHELVES_KEY);
       return saved ? JSON.parse(saved) : [];
     } catch {
       return [];
     }
   });
 
-  const allShelves = [...DEFAULT_SHELVES, ...custom];
-
   const addShelf = (name: string) => {
-    setCustom((prev) => {
-      if (prev.includes(name) || DEFAULT_SHELVES.includes(name)) return prev;
-      const next = [...prev, name];
-      try { localStorage.setItem(SHELVES_KEY, JSON.stringify(next)); } catch {}
-      return next;
-    });
+    const trimmed = name.trim();
+    if (!trimmed) return false;
+    if (DEFAULT_SHELVES.includes(trimmed) || shelves.includes(trimmed)) {
+      toast.error("その棚名は既に登録されています");
+      return false;
+    }
+    const next = [...shelves, trimmed];
+    setShelves(next);
+    localStorage.setItem(STORAGE_SHELVES_KEY, JSON.stringify(next));
+    toast.success(`「${trimmed}」を追加しました`);
+    return true;
   };
 
   const removeShelf = (name: string) => {
-    setCustom((prev) => {
-      const next = prev.filter((s) => s !== name);
-      try { localStorage.setItem(SHELVES_KEY, JSON.stringify(next)); } catch {}
-      return next;
-    });
+    const next = shelves.filter((s) => s !== name);
+    setShelves(next);
+    localStorage.setItem(STORAGE_SHELVES_KEY, JSON.stringify(next));
+    toast.success(`「${name}」を削除しました`);
   };
 
-  return { allShelves, customShelves: custom, addShelf, removeShelf };
+  return { shelves, addShelf, removeShelf };
 }
 
-// 先生が追加・削除した特別教室・場所を保存・管理する仕組み
+// 拾得場所フック
 function useCustomPlaces() {
-  const [custom, setCustom] = useState<string[]>(() => {
+  const [places, setPlaces] = useState<string[]>(() => {
     if (typeof window === "undefined") return [];
     try {
-      const saved = localStorage.getItem(PLACES_KEY);
+      const saved = localStorage.getItem(STORAGE_PLACES_KEY);
       return saved ? JSON.parse(saved) : [];
     } catch {
       return [];
     }
   });
 
-  const allSpecialPlaces = [...SPECIAL_PLACES, ...custom];
-
-  const addSpecialPlace = (name: string) => {
-    setCustom((prev) => {
-      if (prev.includes(name) || (SPECIAL_PLACES as readonly string[]).includes(name)) return prev;
-      const next = [...prev, name];
-      try { localStorage.setItem(PLACES_KEY, JSON.stringify(next)); } catch {}
-      return next;
-    });
+  const addPlace = (name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) return false;
+    if (DEFAULT_SPECIAL_PLACES.includes(trimmed) || places.includes(trimmed)) {
+      toast.error("その場所は既に登録されています");
+      return false;
+    }
+    const next = [...places, trimmed];
+    setPlaces(next);
+    localStorage.setItem(STORAGE_PLACES_KEY, JSON.stringify(next));
+    toast.success(`「${trimmed}」を追加しました`);
+    return true;
   };
 
-  const removeSpecialPlace = (name: string) => {
-    setCustom((prev) => {
-      const next = prev.filter((p) => p !== name);
-      try { localStorage.setItem(PLACES_KEY, JSON.stringify(next)); } catch {}
-      return next;
-    });
+  const removePlace = (name: string) => {
+    const next = places.filter((p) => p !== name);
+    setPlaces(next);
+    localStorage.setItem(STORAGE_PLACES_KEY, JSON.stringify(next));
+    toast.success(`「${name}」を削除しました`);
   };
 
-  return { allSpecialPlaces, customPlaces: custom, addSpecialPlace, removeSpecialPlace };
+  return { places, addPlace, removePlace };
 }
 
+// 棚・場所の追加・削除ダイアログ
+function ManageShelvesDialog({
+  open,
+  onClose,
+  items,
+}: {
+  open: boolean;
+  onClose: () => void;
+  items: Item[];
+}) {
+  const { ts } = useApp();
+  const [tab, setTab] = useState<"shelves" | "places">("shelves");
+  const { shelves: customShelves, addShelf, removeShelf } = useCustomShelves();
+  const { places: customPlaces, addPlace, removePlace } = useCustomPlaces();
+  const [inputName, setInputName] = useState("");
+
+  const handleAdd = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inputName.trim()) return;
+    if (tab === "shelves") {
+      if (addShelf(inputName)) setInputName("");
+    } else {
+      if (addPlace(inputName)) setInputName("");
+    }
+  };
+
+  const handleRemoveShelf = (shelfName: string) => {
+    const count = items.filter((it) => it.shelf === shelfName && it.status !== "returned").length;
+    if (count > 0) {
+      if (!confirm(`この棚には現在【${count}件】の落とし物が保管されています。\n削除すると落とし物の保管場所が未定になりますが、本当に削除しますか？`)) {
+        return;
+      }
+    }
+    removeShelf(shelfName);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-lg rounded-3xl border border-border bg-card p-6 shadow-soft">
+        <DialogTitle className="flex items-center gap-2 text-base font-bold text-ink">
+          <FolderPlus className="size-5 text-primary" />
+          保管棚と拾得場所の管理
+        </DialogTitle>
+        <DialogDescription className="text-xs text-muted-foreground">
+          学校の設備に合わせて、保管棚や落とし物が見つかる場所を自由に追加・削除できます。
+        </DialogDescription>
+
+        <div className="mt-4 flex rounded-full border border-border bg-muted/40 p-1">
+          <button
+            type="button"
+            onClick={() => setTab("shelves")}
+            className={cn(
+              "flex-1 rounded-full py-1.5 text-xs font-bold transition-all",
+              tab === "shelves" ? "bg-primary text-primary-foreground shadow-xs" : "text-muted-foreground hover:text-ink",
+            )}
+          >
+            保管棚の管理
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab("places")}
+            className={cn(
+              "flex-1 rounded-full py-1.5 text-xs font-bold transition-all",
+              tab === "places" ? "bg-primary text-primary-foreground shadow-xs" : "text-muted-foreground hover:text-ink",
+            )}
+          >
+            拾得場所の管理
+          </button>
+        </div>
+
+        <form onSubmit={handleAdd} className="mt-4 flex gap-2">
+          <Input
+            value={inputName}
+            onChange={(e) => setInputName(e.target.value)}
+            placeholder={tab === "shelves" ? "新しい棚名（例: 生徒指導室ロッカー）" : "新しい場所名（例: 弓道場、第2グラウンド）"}
+            className="flex-1 text-xs"
+          />
+          <Button type="submit" size="sm" className="rounded-full text-xs font-bold">
+            追加
+          </Button>
+        </form>
+
+        <div className="mt-4 max-h-64 space-y-2 overflow-y-auto pr-1">
+          {tab === "shelves" ? (
+            <>
+              <p className="text-xs font-bold text-muted-foreground">追加した棚（削除可能）</p>
+              {customShelves.length === 0 ? (
+                <p className="py-2 text-xs text-muted-foreground">独自に追加された棚はありません。</p>
+              ) : (
+                <ul className="space-y-1.5">
+                  {customShelves.map((sh) => {
+                    const count = items.filter((it) => it.shelf === sh && it.status !== "returned").length;
+                    return (
+                      <li key={sh} className="flex items-center justify-between rounded-xl border border-border bg-muted/20 px-3 py-2 text-xs">
+                        <span className="font-bold text-ink">
+                          {sh} {count > 0 && <span className="text-xs font-normal text-primary">({count}件保管中)</span>}
+                        </span>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          onClick={() => handleRemoveShelf(sh)}
+                          className="size-7 text-muted-foreground hover:text-destructive"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </Button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+              <p className="mt-4 text-xs font-bold text-muted-foreground">標準の保管棚（固定）</p>
+              <div className="flex flex-wrap gap-1.5">
+                {DEFAULT_SHELVES.slice(0, 10).map((sh) => (
+                  <span key={sh} className="rounded-lg bg-muted px-2.5 py-1 text-xs text-muted-foreground">
+                    {shelfLabel(sh, ts)}
+                  </span>
+                ))}
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="text-xs font-bold text-muted-foreground">追加した場所（削除可能）</p>
+              {customPlaces.length === 0 ? (
+                <p className="py-2 text-xs text-muted-foreground">独自に追加された場所はありません。</p>
+              ) : (
+                <ul className="space-y-1.5">
+                  {customPlaces.map((pl) => (
+                    <li key={pl} className="flex items-center justify-between rounded-xl border border-border bg-muted/20 px-3 py-2 text-xs">
+                      <span className="font-bold text-ink">{pl}</span>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => removePlace(pl)}
+                        className="size-7 text-muted-foreground hover:text-destructive"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="mt-4 text-xs font-bold text-muted-foreground">標準の拾得場所（固定）</p>
+              <div className="flex flex-wrap gap-1.5">
+                {DEFAULT_SPECIAL_PLACES.map((pl) => (
+                  <span key={pl} className="rounded-lg bg-muted px-2.5 py-1 text-xs text-muted-foreground">
+                    {pl}
+                  </span>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+
+        <div className="mt-6 flex justify-end">
+          <Button variant="outline" size="sm" onClick={onClose} className="rounded-full text-xs">
+            閉じる
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// 返却完了フォーム
 function ReturnForm({ item, onDone }: { item: Item; onDone: () => void }) {
   const { markReturned, ts } = useApp();
   const [cls, setCls] = useState("");
@@ -111,10 +434,14 @@ function ReturnForm({ item, onDone }: { item: Item; onDone: () => void }) {
 
   return (
     <div className="mt-3 space-y-3 rounded-xl border border-primary bg-card p-3">
-      <p className="text-sm font-bold text-ink"><Tx k="staff_pickReceiver" /></p>
+      <p className="text-sm font-bold text-ink">
+        <Tx k="staff_pickReceiver" />
+      </p>
       {(item.claimants ?? []).length > 0 && (
         <div>
-          <p className="mb-1 text-xs text-muted-foreground"><Tx k="staff_claimants" /></p>
+          <p className="mb-1 text-xs text-muted-foreground">
+            <Tx k="staff_claimants" />
+          </p>
           <div className="flex flex-wrap gap-2">
             {item.claimants!.map((c) => (
               <button
@@ -130,658 +457,593 @@ function ReturnForm({ item, onDone }: { item: Item; onDone: () => void }) {
         </div>
       )}
       <form
-        className="flex flex-wrap items-end gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!cls.trim() || !name.trim()) return;
-          give({ id: `student:${cls.trim()}:${name.trim()}`, cls: cls.trim(), name: name.trim(), role: "student" });
+          if (!name.trim()) return;
+          give({ id: `manual-${Date.now()}`, cls: cls.trim(), name: name.trim(), role: "student" });
         }}
+        className="space-y-2 pt-2"
       >
-        <p className="w-full text-xs text-muted-foreground"><Tx k="staff_manual" /></p>
-        <select
-          aria-label={ts("login_class")}
-          value={cls}
-          onChange={(e) => setCls(e.target.value)}
-          className="rounded-xl border border-input bg-card px-3 py-2 text-sm text-ink"
-        >
-          <option value="">{ts("login_class")}</option>
-          {CLASSROOMS.map((c) => (
-            <option key={c} value={c}>{c}</option>
-          ))}
-        </select>
-        <input
-          aria-label={ts("login_name")}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder={ts("login_namePh")}
-          maxLength={20}
-          className="min-w-32 flex-1 rounded-xl border border-input bg-card px-3 py-2 text-sm text-ink"
-        />
-        <button
-          type="submit"
-          disabled={!cls.trim() || !name.trim()}
-          className="rounded-full bg-primary px-4 py-2 text-sm font-bold text-primary-foreground disabled:opacity-40"
-        >
-          <Tx k="staff_confirm" />
-        </button>
+        <p className="text-xs font-bold text-muted-foreground">または直接入力して完了:</p>
+        <div className="flex gap-2">
+          <Input
+            value={cls}
+            onChange={(e) => setCls(e.target.value)}
+            placeholder="クラス（例: 2-3）"
+            className="w-1/3 text-xs"
+          />
+          <Input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="受取人の氏名"
+            className="flex-1 text-xs"
+            required
+          />
+        </div>
+        <div className="flex justify-end gap-2 pt-1">
+          <Button type="button" variant="ghost" size="sm" onClick={onDone} className="text-xs">
+            キャンセル
+          </Button>
+          <Button type="submit" size="sm" className="rounded-full text-xs font-bold">
+            <CheckCircle2 className="mr-1 size-3.5" /> 返却完了にする
+          </Button>
+        </div>
       </form>
     </div>
   );
 }
 
-function StaffRow({ item, allShelves }: { item: Item; allShelves: string[] }) {
-  const { fmtDate, setShelf, ts } = useApp();
-  const [open, setOpen] = useState(false);
-  const Icon = CATEGORY_ICON[item.category];
-  const returned = item.status === "returned";
-
-  return (
-    <div className="p-4">
-      <div className="flex flex-wrap items-start gap-3">
-        <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-muted">
-          <Icon className="size-6 text-ink" aria-hidden />
-        </span>
-        <div className="min-w-0 flex-1">
-          <Link to="/items/$id" params={{ id: item.id }} className="text-lg font-bold text-ink hover:underline">
-            <Loc v={item.title} />
-          </Link>
-          <div className="mt-0.5"><StatusBadge status={item.status} /></div>
-        </div>
-      </div>
-      <dl className="mt-3 grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
-        <div className="rounded-lg bg-muted p-2">
-          <dt className="text-xs font-bold text-muted-foreground"><Tx k="staff_colDate" /></dt>
-          <dd className="font-bold text-ink">{fmtDate(item.date, { year: "numeric", month: "short", day: "numeric" })}</dd>
-        </div>
-        <div className="rounded-lg bg-muted p-2">
-          <dt className="text-xs font-bold text-muted-foreground"><Tx k="staff_colPlace" /></dt>
-          <dd className="font-bold text-ink"><Loc v={item.place} /></dd>
-        </div>
-        <div className="col-span-2 rounded-lg bg-muted p-2">
-          <dt className="text-xs font-bold text-muted-foreground">
-            <label htmlFor={`shelf-${item.id}`}><Tx k="staff_colShelf" /></label>
-          </dt>
-          <dd>
-            <select
-              id={`shelf-${item.id}`}
-              disabled={returned}
-              value={item.shelf ?? ""}
-              onChange={(e) => {
-                setShelf(item.id, e.target.value);
-                toast.success("保管場所を更新しました");
-              }}
-              className={cn("mt-0.5 w-full rounded-lg border bg-card px-2 py-1 font-bold text-ink", item.shelf ? "border-input" : "border-lost text-lost")}
-            >
-              <option value="">{ts("staff_unset")}</option>
-              {allShelves.map((s) => (
-                <option key={s} value={s}>{shelfLabel(s, ts)}</option>
-              ))}
-            </select>
-          </dd>
-        </div>
-      </dl>
-      <div className="mt-2 grid gap-1 text-sm text-ink sm:grid-cols-2">
-        <p className="flex items-center gap-1.5">
-          <UserRound className="size-4 text-muted-foreground" aria-hidden />
-          <span className="font-bold"><Tx k="staff_finder" />:</span> {who(item.finder) ?? ts("staff_unknown")}
-        </p>
-        {returned && (
-          <p className="flex items-center gap-1.5">
-            <UserCheck className="size-4 text-muted-foreground" aria-hidden />
-            <span className="font-bold"><Tx k="staff_receiver" />:</span> {who(item.returnedTo) ?? ts("staff_unknown")}
-            {item.returnedOn && ` · ${fmtDate(item.returnedOn)}`}
-          </p>
-        )}
-        {item.quiz && (
-          <p className="flex items-start gap-1.5 sm:col-span-2">
-            <KeyRound className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
-            <span>
-              <span className="font-bold">Q.</span> {item.quiz} <span className="font-bold">→ A.</span>{" "}
-              <span className="rounded bg-accent-soft px-1.5 font-bold">{item.quizAnswer ?? ts("quiz_noAnswer")}</span>
-            </span>
-          </p>
-        )}
-      </div>
-      {!returned && (
-        open ? <ReturnForm item={item} onDone={() => setOpen(false)} /> : (
-          <button
-            type="button"
-            onClick={() => setOpen(true)}
-            className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-found-strong px-4 py-2 text-sm font-bold text-primary-foreground"
-          >
-            <CheckCircle2 className="size-4" aria-hidden /> <Tx k="staff_return" />
-            {(item.claimants?.length ?? 0) > 0 && (
-              <span className="rounded-full bg-card px-1.5 text-xs text-ink">{item.claimants!.length}</span>
-            )}
-          </button>
-        )
-      )}
-    </div>
-  );
-}
-
-function StaffCard({ item, allShelves }: { item: Item; allShelves: string[] }) {
-  const { fmtDate, setShelf, ts } = useApp();
-  const [returnOpen, setReturnOpen] = useState(false);
-  const Icon = CATEGORY_ICON[item.category];
-  const returned = item.status === "returned";
-
-  return (
-    <div className={cn("overflow-hidden rounded-2xl border border-border bg-card p-4 shadow-soft", returned && "opacity-75")}>
-      <div className="grid gap-4 sm:grid-cols-[180px_minmax(0,1fr)]">
-        <ItemImage item={item} className="aspect-[4/3] w-full rounded-xl object-cover" />
-        <div className="flex flex-col justify-between min-w-0">
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <StatusBadge status={item.status} />
-                <span className="text-xs text-muted-foreground">{fmtDate(item.date)}</span>
-              </div>
-              <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <Icon className="size-4 text-primary" aria-hidden />
-                <span><Tx k={`cat_${item.category}` as TKey} /></span>
-              </div>
-            </div>
-            <Link to="/items/$id" params={{ id: item.id }} className="block text-base font-bold text-ink hover:underline truncate">
-              <Loc v={item.title} />
-            </Link>
-            <p className="text-xs text-muted-foreground line-clamp-2"><Loc v={item.note} /></p>
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              <div className="rounded-lg bg-muted/60 p-2">
-                <span className="text-muted-foreground block text-[11px]"><Tx k="staff_colPlace" /></span>
-                <span className="font-bold text-ink truncate block"><Loc v={item.place} /></span>
-              </div>
-              <div className="rounded-lg bg-muted/60 p-2">
-                <span className="text-muted-foreground block text-[11px]"><Tx k="staff_colShelf" /></span>
-                <select
-                  disabled={returned}
-                  value={item.shelf ?? ""}
-                  onChange={(e) => {
-                    setShelf(item.id, e.target.value);
-                    toast.success("保管場所を更新しました");
-                  }}
-                  className="mt-0.5 w-full rounded border border-input bg-card px-1 py-0.5 text-xs font-bold text-ink"
-                >
-                  <option value="">{ts("staff_unset")}</option>
-                  {allShelves.map((s) => (
-                    <option key={s} value={s}>{shelfLabel(s, ts)}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
-              <span><Tx k="staff_finder" />: <strong className="text-ink">{who(item.finder) ?? ts("staff_unknown")}</strong></span>
-              {returned && (
-                <span><Tx k="staff_receiver" />: <strong className="text-ink">{who(item.returnedTo) ?? ts("staff_unknown")}</strong></span>
-              )}
-            </div>
-          </div>
-          {!returned && (
-            <div className="mt-3">
-              {returnOpen ? (
-                <ReturnForm item={item} onDone={() => setReturnOpen(false)} />
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setReturnOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-found-strong px-4 py-1.5 text-xs font-bold text-primary-foreground"
-                >
-                  <CheckCircle2 className="size-4" aria-hidden /> <Tx k="staff_return" />
-                  {(item.claimants?.length ?? 0) > 0 && (
-                    <span className="rounded-full bg-card px-1.5 text-[10px] text-ink">{item.claimants!.length}</span>
-                  )}
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function ManageModal({
-  onClose,
-  allShelves,
-  customShelves,
-  addShelf,
-  removeShelf,
-  allSpecialPlaces,
-  customPlaces,
-  addSpecialPlace,
-  removeSpecialPlace,
-}: {
-  onClose: () => void;
-  allShelves: string[];
-  customShelves: string[];
-  addShelf: (name: string) => void;
-  removeShelf: (name: string) => void;
-  allSpecialPlaces: string[];
-  customPlaces: string[];
-  addSpecialPlace: (name: string) => void;
-  removeSpecialPlace: (name: string) => void;
-}) {
-  const { items, ts } = useApp();
-  const [tab, setTab] = useState<"shelves" | "places">("shelves");
-  const [newShelf, setNewShelf] = useState("");
-  const [newPlace, setNewPlace] = useState("");
-
-  const handleAddShelf = (e: React.FormEvent) => {
-    e.preventDefault();
-    const val = newShelf.trim();
-    if (!val) return;
-    if (allShelves.includes(val)) {
-      toast.error("その棚は既に存在します");
-      return;
-    }
-    addShelf(val);
-    setNewShelf("");
-    toast.success("保管棚を追加しました");
-  };
-
-  const handleRemoveShelf = (s: string) => {
-    const count = items.filter((it) => it.shelf === s && it.status !== "returned").length;
-    if (count > 0) {
-      toast.error(`現在 ${count} 件の落とし物が保管されているため削除できません。別の棚へ移動してください。`);
-      return;
-    }
-    if (window.confirm(`棚「${shelfLabel(s, ts)}」を削除しますか？`)) {
-      removeShelf(s);
-      toast.success("保管棚を削除しました");
-    }
-  };
-
-  const handleAddPlace = (e: React.FormEvent) => {
-    e.preventDefault();
-    const val = newPlace.trim();
-    if (!val) return;
-    if (allSpecialPlaces.includes(val)) {
-      toast.error("その場所は既に存在します");
-      return;
-    }
-    addSpecialPlace(val);
-    setNewPlace("");
-    toast.success("拾得場所を追加しました");
-  };
-
-  const handleRemovePlace = (p: string) => {
-    const pLabel = isSpecialPlace(p) ? ts(p) : p;
-    if (window.confirm(`場所「${pLabel}」を削除しますか？`)) {
-      removeSpecialPlace(p);
-      toast.success("拾得場所を削除しました");
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
-      <div className="w-full max-w-lg rounded-2xl border border-border bg-card p-5 shadow-xl space-y-4" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Settings className="size-5 text-primary" aria-hidden />
-            <h2 className="text-lg font-bold text-ink">棚・場所の管理（先生専用）</h2>
-          </div>
-          <button type="button" onClick={onClose} className="rounded-full p-1 text-muted-foreground hover:bg-muted" aria-label="閉じる">
-            <X className="size-5" />
-          </button>
-        </div>
-
-        <div className="flex gap-2 border-b border-border pb-2">
-          <button
-            type="button"
-            onClick={() => setTab("shelves")}
-            className={cn("rounded-lg px-3 py-1.5 text-sm font-bold", tab === "shelves" ? "bg-primary text-primary-foreground" : "text-muted-foreground")}
-          >
-            保管棚の管理
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab("places")}
-            className={cn("rounded-lg px-3 py-1.5 text-sm font-bold", tab === "places" ? "bg-primary text-primary-foreground" : "text-muted-foreground")}
-          >
-            拾得場所（特別教室）の管理
-          </button>
-        </div>
-
-        {tab === "shelves" ? (
-          <div className="space-y-4">
-            <form onSubmit={handleAddShelf} className="flex gap-2">
-              <input
-                type="text"
-                placeholder="例: 生徒指導室ロッカー、事務室預かり"
-                value={newShelf}
-                onChange={(e) => setNewShelf(e.target.value)}
-                className="flex-1 rounded-xl border border-input bg-card px-3 py-2 text-sm text-ink"
-              />
-              <button
-                type="submit"
-                disabled={!newShelf.trim()}
-                className="inline-flex items-center gap-1 rounded-xl bg-primary px-3 py-2 text-sm font-bold text-primary-foreground disabled:opacity-50"
-              >
-                <Plus className="size-4" /> 追加
-              </button>
-            </form>
-            <div className="max-h-60 overflow-y-auto divide-y divide-border rounded-xl border border-border">
-              {allShelves.map((s) => {
-                const count = items.filter((it) => it.shelf === s && it.status !== "returned").length;
-                const isCustom = customShelves.includes(s);
-                return (
-                  <div key={s} className="flex items-center justify-between p-3">
-                    <div>
-                      <span className="font-bold text-ink">{shelfLabel(s, ts)}</span>
-                      {count > 0 && (
-                        <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-bold text-primary">
-                          保管中 {count}件
-                        </span>
-                      )}
-                      {!isCustom && (
-                        <span className="ml-2 text-[11px] text-muted-foreground">（標準）</span>
-                      )}
-                    </div>
-                    {isCustom ? (
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveShelf(s)}
-                        className="rounded-lg p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                        title="棚を削除"
-                      >
-                        <Trash2 className="size-4" />
-                      </button>
-                    ) : (
-                      <span className="text-xs text-muted-foreground">固定</span>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            <form onSubmit={handleAddPlace} className="flex gap-2">
-              <input
-                type="text"
-                placeholder="例: 弓道場、第2理科室、ピロティ"
-                value={newPlace}
-                onChange={(e) => setNewPlace(e.target.value)}
-                className="flex-1 rounded-xl border border-input bg-card px-3 py-2 text-sm text-ink"
-              />
-              <button
-                type="submit"
-                disabled={!newPlace.trim()}
-                className="inline-flex items-center gap-1 rounded-xl bg-primary px-3 py-2 text-sm font-bold text-primary-foreground disabled:opacity-50"
-              >
-                <Plus className="size-4" /> 追加
-              </button>
-            </form>
-            <div className="max-h-60 overflow-y-auto divide-y divide-border rounded-xl border border-border">
-              {allSpecialPlaces.map((p) => {
-                const pLabel = isSpecialPlace(p) ? ts(p) : p;
-                const isCustom = customPlaces.includes(p);
-                return (
-                  <div key={p} className="flex items-center justify-between p-3">
-                    <div>
-                      <span className="font-bold text-ink">{pLabel}</span>
-                      {!isCustom && (
-                        <span className="ml-2 text-[11px] text-muted-foreground">（標準）</span>
-                      )}
-                    </div>
-                    {isCustom ? (
-                      <button
-                        type="button"
-                        onClick={() => handleRemovePlace(p)}
-                        className="rounded-lg p-1.5 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                        title="場所を削除"
-                      >
-                        <Trash2 className="size-4" />
-                      </button>
-                    ) : (
-                      <span className="text-xs text-muted-foreground">固定</span>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function StaffTable({ list, lostTab, allShelves }: { list: Item[]; lostTab: boolean; allShelves: string[] }) {
-  const { fmtDate, ts } = useApp();
-  const [openId, setOpenId] = useState<string | null>(null);
-  const th = "px-3 py-2 text-left text-xs font-bold text-muted-foreground whitespace-nowrap";
-  const td = "px-3 py-2 align-top text-sm text-ink";
-
-  return (
-    <div className="card-soft overflow-x-auto">
-      <table className="w-full min-w-[720px] border-collapse">
-        <thead className="bg-muted">
-          <tr>
-            <th className={th}><Tx k={lostTab ? "staff_colRequested" : "staff_colDate"} /></th>
-            <th className={th}><Tx k="staff_colName" /></th>
-            <th className={th}><Tx k="staff_colPlace" /></th>
-            <th className={th}><Tx k="staff_colShelf" /></th>
-            <th className={th}><Tx k={lostTab ? "staff_colRequester" : "staff_colClaim"} /></th>
-            <th className={th}><Tx k="staff_colNamed" /></th>
-            <th className={th}><span className="sr-only">open</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          {list.map((it) => {
-            const open = openId === it.id;
-            const claim = it.claimants ?? [];
-            return (
-              <Fragment key={it.id}>
-                <tr
-                  tabIndex={0}
-                  aria-expanded={open}
-                  onClick={() => setOpenId(open ? null : it.id)}
-                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpenId(open ? null : it.id); } }}
-                  className={cn("cursor-pointer border-t border-border hover:bg-muted/60", open && "bg-muted/60")}
-                >
-                  <td className={cn(td, "whitespace-nowrap")}>{fmtDate(it.date, { year: "numeric", month: "short", day: "numeric" })}</td>
-                  <td className={cn(td, "font-bold")}><Loc v={it.title} /><div className="mt-1"><StatusBadge status={it.status} /></div></td>
-                  <td className={td}><Loc v={it.place} /></td>
-                  <td className={td}>{lostTab ? "—" : (it.shelf ? shelfLabel(it.shelf, ts) : null) ?? <span className="font-bold text-lost">{ts("staff_unset")}</span>}</td>
-                  <td className={td}>
-                    {lostTab
-                      ? (who(it.owner) ?? ts("staff_unknown"))
-                      : claim.length > 0
-                        ? <span className="font-bold">{claim.map((c) => `${c.cls} ${c.name}`).join("、")}</span>
-                        : ts("staff_none")}
-                  </td>
-                  <td className={td}>{lostTab ? "—" : it.nameOnItem ? <span className="font-bold">{it.nameOnItem}</span> : ts("staff_namedNo")}</td>
-                  <td className={td}><ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} aria-hidden /></td>
-                </tr>
-                {open && (
-                  <tr className="border-t border-border bg-card">
-                    <td colSpan={7} className="p-0">
-                      <div className="grid gap-3 p-3 sm:grid-cols-[220px_minmax(0,1fr)]">
-                        <ItemImage item={it} className="aspect-[4/3] rounded-xl" />
-                        <div className="min-w-0">
-                          <p className="text-sm text-ink"><Loc v={it.note} /></p>
-                          {lostTab ? (
-                            <Link to="/items/$id" params={{ id: it.id }} className="mt-3 inline-block rounded-full bg-primary px-4 py-2 text-sm font-bold text-primary-foreground">
-                              <Tx k="staff_openDetail" />
-                            </Link>
-                          ) : (
-                            <StaffRow item={it} allShelves={allShelves} />
-                          )}
-                        </div>
-                      </div>
-                    </td>
-                  </tr>
-                )}
-              </Fragment>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-type Tab = "open" | "searching" | "done";
-
 function StaffPage() {
-  const { items, isTeacher, hydrated, ts, fmtDate, locPlain } = useApp();
-  const [tab, setTab] = useState<Tab>("open");
-  const [shelf, setShelfFilter] = useState("");
-  const [view, setView] = useState<"cards" | "table">("cards");
-  const [showManage, setShowManage] = useState(false);
+  const { isTeacher, items, setShelf, ts, locPlain } = useApp();
+  const { shelves: customShelves } = useCustomShelves();
+  const [shelfFilter, setShelfFilter] = useState<string>("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "returned">("all");
+  const [returningId, setReturningId] = useState<string | null>(null);
+  const [changingShelfId, setChangingShelfId] = useState<string | null>(null);
+  const [manageOpen, setManageOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<"card" | "table">("card");
 
-  const { allShelves, customShelves, addShelf, removeShelf } = useCustomShelves();
-  const { allSpecialPlaces, customPlaces, addSpecialPlace, removeSpecialPlace } = useCustomPlaces();
+  // 初回のみ自動で使い方ガイドを表示（未読時）
+  useEffect(() => {
+    const seen = localStorage.getItem("okaeri_staff_guide_seen");
+    if (!seen && isTeacher) {
+      setGuideOpen(true);
+      localStorage.setItem("okaeri_staff_guide_seen", "true");
+    }
+  }, [isTeacher]);
 
-  if (!hydrated) return <div className="h-96 animate-pulse rounded-2xl bg-muted" />;
+  const allShelves = Array.from(new Set([...DEFAULT_SHELVES, ...customShelves]));
+
   if (!isTeacher) {
     return (
-      <div className="py-16 text-center text-ink">
-        <Lock className="mx-auto mb-2 size-8" aria-hidden />
-        <p><Tx k="staff_teacherOnly" /></p>
+      <div className="rounded-3xl border border-border bg-card p-8 text-center shadow-soft">
+        <Lock className="mx-auto size-12 text-muted-foreground" aria-hidden />
+        <h2 className="mt-3 text-lg font-bold text-ink">先生専用の画面です</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          このページは先生アカウントでログインすると確認できます。
+        </p>
+        <Link
+          to="/settings"
+          className="mt-4 inline-flex items-center gap-1 rounded-full bg-primary px-4 py-2 text-sm font-bold text-primary-foreground shadow-soft"
+        >
+          <KeyRound className="size-4" aria-hidden /> 設定から先生としてログイン
+        </Link>
       </div>
     );
   }
 
-  const inTab = (i: Item, t: Tab) =>
-    t === "done" ? i.status === "returned"
-      : t === "searching" ? i.kind === "lost" && i.status !== "returned"
-        : i.kind === "found" && i.status !== "returned";
+  // 検索・絞り込みロジック
+  const filtered = items.filter((it) => {
+    // 保管棚フィルター
+    if (shelfFilter === "unset") {
+      if (it.shelf || it.status === "returned") return false;
+    } else if (shelfFilter !== "all") {
+      if (it.shelf !== shelfFilter) return false;
+    }
 
-  const list = items.filter((i) => inTab(i, tab)).filter((i) => tab === "searching" || !shelf || i.shelf === shelf);
-  const label: Record<Tab, TKey> = { open: "staff_open", searching: "staff_searching", done: "staff_done" };
+    // 状態フィルター（すべて / 保管中・未返却 / 返却済み）
+    if (statusFilter === "active" && it.status === "returned") return false;
+    if (statusFilter === "returned" && it.status !== "returned") return false;
+
+    // フリーワード検索（品名、特徴、場所、生徒名、棚名、カテゴリなど）
+    if (searchQuery.trim()) {
+      const q = searchQuery.toLowerCase().trim();
+      const titleMatch = locPlain(it.title).toLowerCase().includes(q);
+      const noteMatch = locPlain(it.note).toLowerCase().includes(q);
+      const placeMatch = locPlain(it.place).toLowerCase().includes(q);
+      const shelfMatch = (it.shelf ? shelfLabel(it.shelf, ts) : "").toLowerCase().includes(q);
+      const finderMatch = `${it.finder?.cls ?? ""} ${it.finder?.name ?? ""}`.toLowerCase().includes(q);
+      const receiverMatch = `${it.returnedTo?.cls ?? ""} ${it.returnedTo?.name ?? ""}`.toLowerCase().includes(q);
+      const categoryMatch = `${it.category} ${ts(`cat_${it.category}`)}`.toLowerCase().includes(q);
+
+      if (
+        !titleMatch &&
+        !noteMatch &&
+        !placeMatch &&
+        !shelfMatch &&
+        !finderMatch &&
+        !receiverMatch &&
+        !categoryMatch
+      ) {
+        return false;
+      }
+    }
+
+    return true;
+  });
 
   const handleExportCSV = () => {
-    const headers = ["ID", "品名", "種別", "状態", "日付", "場所", "保管場所", "関係者"];
-    const rows = list.map((it) => [
-      it.id,
-      locPlain(it.title),
-      it.kind === "lost" ? "捜索願" : "落とし物",
+    const headers = ["品名", "カテゴリ", "状態", "発見日", "発見場所", "保管場所", "拾得者", "返却先"];
+    const rows = filtered.map((it) => [
+      `"${locPlain(it.title).replace(/"/g, '""')}"`,
+      it.category,
       it.status,
-      fmtDate(it.date),
-      locPlain(it.place),
-      it.shelf ? shelfLabel(it.shelf, ts) : "未設定",
-      who(it.returnedTo) ?? who(it.finder) ?? who(it.owner) ?? "—",
+      it.date,
+      `"${locPlain(it.place).replace(/"/g, '""')}"`,
+      `"${it.shelf ? shelfLabel(it.shelf, ts) : "未定"}"`,
+      `"${who(it.finder) ?? ""}"`,
+      `"${who(it.returnedTo) ?? ""}"`,
     ]);
-    const csvContent = "\uFEFF" + [headers, ...rows].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
+
+    const csvContent = "\uFEFF" + [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `okaeri_ledger_${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `落とし物台帳_${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
     URL.revokeObjectURL(url);
-    toast.success("CSVを出力しました");
+    toast.success("CSVファイルをダウンロードしました");
+  };
+
+  const handlePrint = () => {
+    window.print();
   };
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="space-y-5">
+      {/* ガイドモーダル */}
+      <StaffWalkthroughDialog open={guideOpen} onClose={() => setGuideOpen(false)} />
+
+      {/* 棚・場所管理モーダル */}
+      <ManageShelvesDialog open={manageOpen} onClose={() => setManageOpen(false)} items={items} />
+
+      {/* ヘッダー・アクション */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <PageTitle k="staff_title" desc="staff_desc" icon={ClipboardList} />
+
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowManage(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-input bg-card px-3 py-2 text-sm font-bold text-ink shadow-soft hover:bg-muted"
+          {/* 使い方ガイドボタン */}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setGuideOpen(true)}
+            className="rounded-full border-primary/40 text-xs font-bold text-primary hover:bg-primary/10"
           >
-            <Settings className="size-4 text-primary" aria-hidden /> 棚・場所の管理
-          </button>
-          <button
-            type="button"
-            onClick={handleExportCSV}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-input bg-card px-3 py-2 text-sm font-bold text-ink shadow-soft hover:bg-muted"
-            title="CSVダウンロード"
+            <BookOpen className="mr-1 size-3.5" />
+            📖 使い方ガイド
+          </Button>
+
+          {/* 棚・場所管理ボタン */}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setManageOpen(true)}
+            className="rounded-full text-xs font-bold"
           >
-            <Download className="size-4" aria-hidden /> CSV出力
-          </button>
-          <button
-            type="button"
-            onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-input bg-card px-3 py-2 text-sm font-bold text-ink shadow-soft hover:bg-muted"
-            title="印刷 / PDF"
-          >
-            <Printer className="size-4" aria-hidden /> 印刷
-          </button>
+            <FolderPlus className="mr-1 size-3.5" />
+            ⚙️ 棚・場所の管理
+          </Button>
+
+          {/* 表示切替 */}
+          <div className="flex rounded-full border border-border bg-card p-0.5">
+            <button
+              type="button"
+              onClick={() => setViewMode("card")}
+              className={cn(
+                "flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold transition-all",
+                viewMode === "card" ? "bg-primary text-primary-foreground" : "text-muted-foreground",
+              )}
+            >
+              <LayoutGrid className="size-3.5" />
+              カード
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("table")}
+              className={cn(
+                "flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold transition-all",
+                viewMode === "table" ? "bg-primary text-primary-foreground" : "text-muted-foreground",
+              )}
+            >
+              <List className="size-3.5" />
+              一覧表
+            </button>
+          </div>
+
+          {/* 印刷・CSV */}
+          <Button variant="ghost" size="sm" onClick={handlePrint} className="h-8 text-xs font-bold">
+            <Printer className="mr-1 size-3.5" />
+            印刷
+          </Button>
+          <Button variant="ghost" size="sm" onClick={handleExportCSV} className="h-8 text-xs font-bold">
+            <Download className="mr-1 size-3.5" />
+            CSV
+          </Button>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <div role="tablist" className="inline-grid grid-cols-3 gap-1 rounded-2xl bg-muted p-1">
-            {(["open", "searching", "done"] as const).map((t) => (
+      {/* 検索・絞り込みバー */}
+      <div className="space-y-2.5 rounded-2xl border border-border bg-card p-3 shadow-soft">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          {/* フリーワード検索窓 */}
+          <div className="relative flex-1">
+            <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+            <Input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="品名、特徴、場所、生徒名、棚名などで検索..."
+              className="h-9 w-full rounded-full pl-9 pr-8 text-xs sm:text-sm"
+            />
+            {searchQuery && (
               <button
-                key={t}
                 type="button"
-                role="tab"
-                aria-selected={tab === t}
-                onClick={() => setTab(t)}
-                className={cn("rounded-xl px-3 py-2 text-sm font-bold", tab === t ? "bg-card text-primary shadow-soft" : "text-muted-foreground")}
+                onClick={() => setSearchQuery("")}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted-foreground hover:bg-muted"
+                aria-label="検索ワードをクリア"
               >
-                <Tx k={label[t]} /> ({items.filter((i) => inTab(i, t)).length})
+                <X className="size-3.5" />
+              </button>
+            )}
+          </div>
+
+          {/* 状態フィルター（すべて / 保管中 / 返却済み） */}
+          <div className="flex shrink-0 self-start rounded-full border border-border bg-muted/40 p-0.5 sm:self-auto">
+            {(
+              [
+                { id: "all", label: "すべて" },
+                { id: "active", label: "保管中" },
+                { id: "returned", label: "返却済み" },
+              ] as const
+            ).map((st) => (
+              <button
+                key={st.id}
+                type="button"
+                onClick={() => setStatusFilter(st.id)}
+                className={cn(
+                  "rounded-full px-3 py-1 text-xs font-bold transition-all",
+                  statusFilter === st.id
+                    ? "bg-primary text-primary-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-ink",
+                )}
+              >
+                {st.label}
               </button>
             ))}
           </div>
+        </div>
 
-          {tab !== "searching" && (
-            <select
-              aria-label={ts("staff_colShelf")}
-              value={shelf}
-              onChange={(e) => setShelfFilter(e.target.value)}
-              className="rounded-xl border border-input bg-card px-3 py-2 text-sm font-bold text-ink"
+        {/* 棚フィルター */}
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-2 text-xs">
+          <span className="px-1 font-bold text-muted-foreground">棚:</span>
+          <button
+            type="button"
+            onClick={() => setShelfFilter("all")}
+            className={cn(
+              "rounded-full px-3 py-1 font-bold transition-all",
+              shelfFilter === "all" ? "bg-primary text-primary-foreground" : "text-ink hover:bg-muted",
+            )}
+          >
+            すべて ({items.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setShelfFilter("unset")}
+            className={cn(
+              "rounded-full px-3 py-1 font-bold transition-all",
+              shelfFilter === "unset" ? "bg-primary text-primary-foreground" : "text-ink hover:bg-muted",
+            )}
+          >
+            棚未定 ({items.filter((it) => !it.shelf && it.status !== "returned").length})
+          </button>
+          {allShelves.slice(0, 5).map((sh) => {
+            const count = items.filter((it) => it.shelf === sh).length;
+            return (
+              <button
+                key={sh}
+                type="button"
+                onClick={() => setShelfFilter(sh)}
+                className={cn(
+                  "rounded-full px-3 py-1 font-bold transition-all",
+                  shelfFilter === sh ? "bg-primary text-primary-foreground" : "text-ink hover:bg-muted",
+                )}
+              >
+                {shelfLabel(sh, ts)} ({count})
+              </button>
+            );
+          })}
+        </div>
+
+        {/* 件数表示 & 条件リセット */}
+        {(searchQuery || shelfFilter !== "all" || statusFilter !== "all") && (
+          <div className="flex items-center justify-between pt-1 text-xs text-muted-foreground">
+            <span>
+              該当 <strong className="font-bold text-primary">{filtered.length}</strong> 件 / 全 {items.length} 件
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery("");
+                setShelfFilter("all");
+                setStatusFilter("all");
+              }}
+              className="font-bold text-primary hover:underline"
             >
-              <option value="">{ts("staff_colShelf")}: {ts("filter_all")}</option>
-              {allShelves.map((s) => (
-                <option key={s} value={s}>{shelfLabel(s, ts)}</option>
-              ))}
-            </select>
-          )}
-
-          <span className="text-sm text-muted-foreground"><Tx k="staff_count" vars={{ n: list.length }} /></span>
-        </div>
-
-        <div className="inline-flex items-center rounded-xl bg-muted p-1">
-          <button
-            type="button"
-            onClick={() => setView("cards")}
-            className={cn("inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold", view === "cards" ? "bg-card text-primary shadow-soft" : "text-muted-foreground")}
-          >
-            <LayoutGrid className="size-3.5" /> カード
-          </button>
-          <button
-            type="button"
-            onClick={() => setView("table")}
-            className={cn("inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-bold", view === "table" ? "bg-card text-primary shadow-soft" : "text-muted-foreground")}
-          >
-            <TableIcon className="size-3.5" /> 一覧表
-          </button>
-        </div>
+              絞り込みをリセット
+            </button>
+          </div>
+        )}
       </div>
 
-      {list.length === 0 ? (
-        <p className="py-8 text-center text-sm text-muted-foreground"><Tx k="staff_empty" /></p>
-      ) : view === "cards" ? (
-        <div className="grid gap-3">
-          {list.map((it) => (
-            <StaffCard key={it.id} item={it} allShelves={allShelves} />
-          ))}
+      {/* メイン一覧：カード表示 */}
+      {viewMode === "card" ? (
+        <div className="space-y-3">
+          {filtered.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-border bg-card/60 p-8 text-center">
+              <p className="text-sm font-bold text-muted-foreground">該当する落とし物はありません</p>
+              {(searchQuery || shelfFilter !== "all" || statusFilter !== "all") && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery("");
+                    setShelfFilter("all");
+                    setStatusFilter("all");
+                  }}
+                  className="mt-3 inline-flex items-center gap-1 rounded-full bg-primary/10 px-3.5 py-1.5 text-xs font-bold text-primary hover:bg-primary/20"
+                >
+                  検索・絞り込み条件をクリア
+                </button>
+              )}
+            </div>
+          ) : (
+            filtered.map((item) => {
+              const CatIcon = CATEGORY_ICON[item.category];
+              const isReturned = item.status === "returned";
+              const isChanging = changingShelfId === item.id;
+              const isReturning = returningId === item.id;
+              const noteText = locPlain(item.note);
+
+              return (
+                <article
+                  key={item.id}
+                  className={cn(
+                    "rounded-2xl border border-border bg-card p-4 shadow-soft transition-all",
+                    isReturned && "bg-muted/30 opacity-60",
+                  )}
+                >
+                  <div className="flex gap-4">
+                    <div className="relative size-20 shrink-0 overflow-hidden rounded-xl bg-muted">
+                      <ItemImage item={item} />
+                      {item.valuable && (
+                        <span className="absolute bottom-1 right-1 rounded-full bg-card/90 p-1 text-ink shadow-xs">
+                          <Shield className="size-3.5" />
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <CatIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                            <Link
+                              to="/items/$id"
+                              params={{ id: item.id }}
+                              className="truncate font-bold text-ink hover:text-primary"
+                            >
+                              <Loc v={item.title} />
+                            </Link>
+                          </div>
+                          <p className="mt-0.5 text-xs text-muted-foreground">
+                            {item.date} ・ <Loc v={item.place} />
+                          </p>
+                        </div>
+                        <StatusBadge status={item.status} />
+                      </div>
+
+                      {noteText && (
+                        <p className="mt-2 line-clamp-2 text-xs text-muted-foreground">
+                          <Loc v={item.note} />
+                        </p>
+                      )}
+
+                      {/* 届出者・受取者 */}
+                      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                        {item.finder && (
+                          <span className="inline-flex items-center gap-1">
+                            <UserRound className="size-3" /> 届出: {who(item.finder)}
+                          </span>
+                        )}
+                        {item.returnedTo && (
+                          <span className="inline-flex items-center gap-1 font-bold text-primary">
+                            <CheckCircle2 className="size-3" /> 返却済: {who(item.returnedTo)}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* 保管場所の管理 */}
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-bold text-muted-foreground">保管棚:</span>
+                          <span className={cn("text-xs font-bold", item.shelf ? "text-ink" : "text-destructive")}>
+                            {item.shelf ? shelfLabel(item.shelf, ts) : "未定（棚を指定してください）"}
+                          </span>
+                          {!isReturned && (
+                            <button
+                              type="button"
+                              onClick={() => setChangingShelfId(isChanging ? null : item.id)}
+                              className="ml-1 text-xs font-bold text-primary hover:underline"
+                            >
+                              {isChanging ? "閉じる" : "変更"}
+                            </button>
+                          )}
+                        </div>
+
+                        {!isReturned && (
+                          <Button
+                            size="sm"
+                            variant={isReturning ? "outline" : "default"}
+                            onClick={() => setReturningId(isReturning ? null : item.id)}
+                            className="rounded-full text-xs font-bold"
+                          >
+                            <CheckCircle2 className="mr-1 size-3.5" />
+                            {isReturning ? "キャンセル" : "返却を記録"}
+                          </Button>
+                        )}
+                      </div>
+
+                      {/* 保管棚変更ドロップダウン */}
+                      {isChanging && (
+                        <div className="mt-2 flex items-center gap-2 rounded-xl bg-muted/40 p-2">
+                          <select
+                            value={item.shelf ?? ""}
+                            onChange={(e) => {
+                              setShelf(item.id, e.target.value);
+                              setChangingShelfId(null);
+                              toast.success("保管棚を更新しました");
+                            }}
+                            className="flex-1 rounded-lg border border-border bg-card px-2 py-1 text-xs"
+                          >
+                            <option value="">棚未定</option>
+                            {allShelves.map((sh) => (
+                              <option key={sh} value={sh}>
+                                {shelfLabel(sh, ts)}
+                              </option>
+                            ))}
+                          </select>
+                          <Button size="sm" variant="ghost" onClick={() => setChangingShelfId(null)} className="text-xs">
+                            完了
+                          </Button>
+                        </div>
+                      )}
+
+                      {/* 返却フォーム */}
+                      {isReturning && (
+                        <ReturnForm item={item} onDone={() => setReturningId(null)} />
+                      )}
+                    </div>
+                  </div>
+                </article>
+              );
+            })
+          )}
         </div>
       ) : (
-        <StaffTable list={list} lostTab={tab === "searching"} allShelves={allShelves} />
-      )}
+        /* メイン一覧：一覧表（テーブル）表示 */
+        <div className="overflow-x-auto rounded-2xl border border-border bg-card shadow-soft">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-border bg-muted/50 text-muted-foreground">
+              <tr>
+                <th className="p-3 font-bold">品名 / 特徴</th>
+                <th className="p-3 font-bold">状態</th>
+                <th className="p-3 font-bold">発見日 / 場所</th>
+                <th className="p-3 font-bold">保管棚</th>
+                <th className="p-3 font-bold">届出者</th>
+                <th className="p-3 font-bold">受取人</th>
+                <th className="p-3 text-right font-bold">操作</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/60">
+              {filtered.map((item) => {
+                const CatIcon = CATEGORY_ICON[item.category];
+                const noteText = locPlain(item.note);
 
-      {showManage && (
-        <ManageModal
-          onClose={() => setShowManage(false)}
-          allShelves={allShelves}
-          customShelves={customShelves}
-          addShelf={addShelf}
-          removeShelf={removeShelf}
-          allSpecialPlaces={allSpecialPlaces}
-          customPlaces={customPlaces}
-          addSpecialPlace={addSpecialPlace}
-          removeSpecialPlace={removeSpecialPlace}
-        />
+                return (
+                  <Fragment key={item.id}>
+                    <tr className={cn("transition-colors hover:bg-muted/20", item.status === "returned" && "opacity-60")}>
+                      <td className="p-3">
+                        <div className="flex items-center gap-2">
+                          <CatIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                          <div>
+                            <Link
+                              to="/items/$id"
+                              params={{ id: item.id }}
+                              className="font-bold text-ink hover:text-primary"
+                            >
+                              <Loc v={item.title} />
+                            </Link>
+                            {noteText && (
+                              <p className="max-w-xs truncate text-muted-foreground">
+                                <Loc v={item.note} />
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="p-3">
+                        <StatusBadge status={item.status} />
+                      </td>
+                      <td className="whitespace-nowrap p-3">
+                        <p className="font-bold text-ink">{item.date}</p>
+                        <p className="text-muted-foreground">
+                          <Loc v={item.place} />
+                        </p>
+                      </td>
+                      <td className="whitespace-nowrap p-3">
+                        <select
+                          disabled={item.status === "returned"}
+                          value={item.shelf ?? ""}
+                          onChange={(e) => {
+                            setShelf(item.id, e.target.value);
+                            toast.success("保管棚を更新しました");
+                          }}
+                          className="rounded border border-border bg-card px-2 py-1 text-xs"
+                        >
+                          <option value="">未定</option>
+                          {allShelves.map((sh) => (
+                            <option key={sh} value={sh}>
+                              {shelfLabel(sh, ts)}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="whitespace-nowrap p-3 text-muted-foreground">{who(item.finder) ?? "—"}</td>
+                      <td className="whitespace-nowrap p-3">
+                        {item.returnedTo ? (
+                          <span className="font-bold text-primary">{who(item.returnedTo)}</span>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap p-3 text-right">
+                        {item.status !== "returned" && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setReturningId(returningId === item.id ? null : item.id)}
+                            className="h-7 rounded-full text-xs font-bold"
+                          >
+                            返却記録
+                          </Button>
+                        )}
+                      </td>
+                    </tr>
+                    {returningId === item.id && (
+                      <tr>
+                        <td colSpan={7} className="bg-muted/10 p-3">
+                          <ReturnForm item={item} onDone={() => setReturningId(null)} />
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );
