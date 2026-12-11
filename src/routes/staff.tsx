@@ -49,22 +49,22 @@ const who = (p?: { cls: string; name: string }) => (p ? `${p.cls} ${p.name}` : n
 const STAFF_STEPS = [
   {
     title: "落とし物台帳へようこそ！ケロ",
-    desc: "ここは先生専用の管理画面です。校内のすべての落とし物の状態や保管場所を一元管理できます。",
-    highlight: "まずは全体の流れをつかもう！",
+    desc: "校内のすべての落とし物の状態や保管場所を一元管理できます。先生モードでは貴重品写真も鮮明に点検できます。",
+    highlight: "まずは校内の保管状況と全体の流れをつかもう！",
   },
   {
     title: "キーワード検索 & カード・一覧表の切替",
-    desc: "生徒から「水筒届いてませんか？」と聞かれたら、検索窓に名前や場所を入れて即座に検索！右上のボタンで『カード表示』と『一覧表（テーブル）』をパッと切り替えられます。",
-    highlight: "大画面での点検は一覧表、見回り時はカードが便利！",
+    desc: "生徒から「水筒届いてませんか？」と聞かれたら、検索窓から即座に絞り込み！カード表示と一覧表（テーブル）もワンタップで切り替えられます。",
+    highlight: "一気に確認したいときは一覧表、画像を大きく見たいときはカードが便利！",
   },
   {
     title: "保管棚の管理 & 割り当て",
-    desc: "落とし物が見つかったら、職員室のどの棚に置いたかを登録します。『⚙️ 棚・場所の管理』ボタンから学校独自の新しい棚や場所も自由に追加・削除できます。",
-    highlight: "棚未定のものを優先して確認しよう！",
+    desc: "落とし物の保管棚（職員室A棚、金庫など）を登録します。『⚙️ 棚・場所の管理』ボタンから学校独自の棚や教室も自由に追加・削除できます。",
+    highlight: "棚未設定のものを優先して確認しよう！",
   },
   {
     title: "返却完了の記録 & CSV・印刷",
-    desc: "生徒に返却したら『返却を記録』ボタンを押すだけで履歴が残ります。学期末の点検や保管期限（3月31日）の提出用には、印刷やCSV出力が使えます。",
+    desc: "生徒へ返却したら『返却を記録』で受取人を残せます。学期末点検や保管期限（3月31日）の提出用には、印刷やCSV出力が使えます。",
     highlight: "これで先生側の管理はバッチリです！",
   },
 ];
@@ -79,12 +79,16 @@ function StaffWalkthroughDialog({
 }) {
   const [step, setStep] = useState(0);
 
+  const handleClose = () => {
+    onClose();
+    setStep(0);
+  };
+
   const handleNext = () => {
     if (step < STAFF_STEPS.length - 1) {
       setStep(step + 1);
     } else {
-      onClose();
-      setStep(0);
+      handleClose();
     }
   };
 
@@ -96,13 +100,15 @@ function StaffWalkthroughDialog({
   const isLast = step === STAFF_STEPS.length - 1;
 
   return (
-    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-w-md overflow-hidden rounded-3xl border border-border bg-card p-0 shadow-soft">
-        <div className="border-b border-border/50 bg-primary/10 px-6 pb-4 pt-6">
+    <Dialog open={open} onOpenChange={(v) => !v && handleClose()}>
+      <DialogContent className="max-h-[90dvh] max-w-md overflow-y-auto rounded-3xl border border-border bg-card p-0 shadow-soft">
+        <div className="sticky top-0 z-10 border-b border-border/50 bg-primary/10 px-6 pb-4 pt-6 backdrop-blur-xs">
           <div className="flex items-center gap-3">
             <img src={kaeru} alt="カエル先生" className="size-12 shrink-0 object-contain" />
             <div>
-              <p className="text-xs font-bold text-primary">先生用クイックガイド（{step + 1}/{STAFF_STEPS.length}）</p>
+              <p className="text-xs font-bold text-primary">
+                先生用クイックガイド（{step + 1}/{STAFF_STEPS.length}）
+              </p>
               <DialogTitle className="text-base font-bold text-ink">{current.title}</DialogTitle>
             </div>
           </div>
@@ -112,18 +118,160 @@ function StaffWalkthroughDialog({
         <div className="space-y-4 p-6">
           <p className="text-sm leading-relaxed text-ink">{current.desc}</p>
 
+          {/* Step 0: 台帳ステータスサマリー見本 */}
+          {step === 0 && (
+            <div className="space-y-2.5 rounded-2xl border border-border bg-muted/40 p-3 shadow-xs">
+              <div className="flex items-center justify-between text-[11px] font-bold text-muted-foreground">
+                <span className="flex items-center gap-1 text-primary">
+                  <ClipboardList className="size-3.5" aria-hidden />
+                  <span>校内落とし物ステータス</span>
+                </span>
+                <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] text-primary">先生専用</span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5 text-center">
+                <div className="rounded-xl border border-primary/20 bg-card p-2 shadow-2xs">
+                  <p className="text-[10px] font-bold text-muted-foreground">保管中</p>
+                  <p className="text-base font-extrabold text-primary">
+                    8<span className="text-[10px] font-normal text-muted-foreground">件</span>
+                  </p>
+                </div>
+                <div className="rounded-xl border border-border bg-card p-2 shadow-2xs">
+                  <p className="text-[10px] font-bold text-muted-foreground">捜索願</p>
+                  <p className="text-base font-extrabold text-amber-600">
+                    3<span className="text-[10px] font-normal text-muted-foreground">件</span>
+                  </p>
+                </div>
+                <div className="rounded-xl border border-border bg-card p-2 shadow-2xs">
+                  <p className="text-[10px] font-bold text-muted-foreground">返却完了</p>
+                  <p className="text-base font-extrabold text-muted-foreground">
+                    24<span className="text-[10px] font-normal text-muted-foreground">件</span>
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center justify-between rounded-xl border border-border bg-card px-2.5 py-1.5 text-[11px]">
+                <span className="flex items-center gap-1.5 text-ink">
+                  <Shield className="size-3.5 text-primary" aria-hidden />
+                  <span>貴重品写真の鮮明閲覧</span>
+                </span>
+                <span className="text-[10px] font-bold text-primary">有効（先生権限）</span>
+              </div>
+            </div>
+          )}
+
+          {/* Step 1: 検索 & 表示切替のミニチュアUI */}
+          {step === 1 && (
+            <div className="space-y-2.5 rounded-2xl border border-border bg-muted/40 p-3 shadow-xs">
+              <div className="flex items-center gap-1.5">
+                <div className="flex flex-1 items-center gap-1 rounded-xl border border-input bg-card px-2.5 py-1 text-xs text-ink shadow-2xs">
+                  <Search className="size-3 text-muted-foreground" aria-hidden />
+                  <span className="text-ink">水筒</span>
+                  <span className="animate-pulse font-bold text-primary">|</span>
+                </div>
+                <div className="flex items-center rounded-xl border border-border bg-muted p-0.5">
+                  <span className="flex items-center gap-0.5 rounded-lg bg-card px-2 py-0.5 text-[10px] font-bold text-primary shadow-2xs">
+                    <LayoutGrid className="size-3" aria-hidden /> カード
+                  </span>
+                  <span className="flex items-center gap-0.5 px-2 py-0.5 text-[10px] text-muted-foreground">
+                    <List className="size-3" aria-hidden /> 表
+                  </span>
+                </div>
+              </div>
+              <div className="space-y-1.5 rounded-xl border border-primary/20 bg-card p-2.5 shadow-2xs">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary">
+                    <CheckCircle2 className="size-3" aria-hidden /> 保管中
+                  </span>
+                  <span className="text-[10px] text-muted-foreground">12/10 体育館</span>
+                </div>
+                <div className="flex items-center justify-between pt-0.5">
+                  <span className="text-xs font-bold text-ink">サーモス 水筒（紺・0.5L）</span>
+                  <span className="rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-bold text-ink">棚: 職員室 C</span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Step 2: 棚の管理 & 割り当てのミニチュアUI */}
+          {step === 2 && (
+            <div className="space-y-2.5 rounded-2xl border border-border bg-muted/40 p-3 shadow-xs">
+              <div className="space-y-1 rounded-xl border border-border bg-card p-2.5 shadow-2xs">
+                <div className="flex items-center justify-between text-[10px]">
+                  <span className="font-bold text-muted-foreground">保管棚の指定・変更</span>
+                  <span className="font-bold text-primary">移動履歴を自動記録</span>
+                </div>
+                <div className="flex items-center gap-1.5 rounded-lg border border-primary/30 bg-primary/5 px-2.5 py-1 text-xs font-bold text-primary">
+                  <span>📍 職員室 棚A（貴重品・金庫）</span>
+                  <span className="ml-auto text-[10px] text-muted-foreground">▼</span>
+                </div>
+              </div>
+              <div className="space-y-1.5 rounded-xl border border-border bg-card p-2.5 shadow-2xs">
+                <div className="flex items-center justify-between text-[10px]">
+                  <span className="flex items-center gap-1 font-bold text-ink">
+                    <FolderPlus className="size-3 text-primary" aria-hidden />
+                    <span>学校独自の棚・場所管理</span>
+                  </span>
+                  <span className="text-[10px] text-muted-foreground">追加・削除可能</span>
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  <span className="rounded-md bg-muted px-2 py-0.5 text-[10px] font-bold text-ink">保健室前 BOX</span>
+                  <span className="rounded-md bg-muted px-2 py-0.5 text-[10px] font-bold text-ink">体育教官室</span>
+                  <span className="rounded-md border border-dashed border-primary px-2 py-0.5 text-[10px] font-bold text-primary">
+                    ＋ 新規追加
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Step 3: 返却記録 & 印刷・CSVのミニチュアUI */}
+          {step === 3 && (
+            <div className="space-y-2.5 rounded-2xl border border-border bg-muted/40 p-3 shadow-xs">
+              <div className="space-y-1.5 rounded-xl border border-primary/20 bg-card p-2.5 shadow-2xs">
+                <div className="flex items-center justify-between text-[10px]">
+                  <span className="flex items-center gap-1 font-bold text-ink">
+                    <UserCheck className="size-3 text-primary" aria-hidden />
+                    <span>返却先の記録</span>
+                  </span>
+                  <span className="text-[10px] text-muted-foreground">受取人を自動記録</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <div className="flex-1 rounded-lg border border-border bg-muted/50 px-2 py-1 text-xs font-bold text-ink">
+                    2年B組 佐藤 健太
+                  </div>
+                  <div className="rounded-full bg-primary px-3 py-1 text-[11px] font-bold text-primary-foreground shadow-xs">
+                    返却を完了
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center justify-between rounded-xl border border-border bg-card p-2 text-[10px] shadow-2xs">
+                <span className="font-bold text-muted-foreground">📅 3月31日 保管期限の点検用</span>
+                <div className="flex items-center gap-1.5">
+                  <span className="flex items-center gap-0.5 rounded-md border border-border bg-muted px-2 py-0.5 font-bold text-ink">
+                    <Printer className="size-2.5" aria-hidden /> 印刷
+                  </span>
+                  <span className="flex items-center gap-0.5 rounded-md border border-border bg-muted px-2 py-0.5 font-bold text-ink">
+                    <Download className="size-2.5" aria-hidden /> CSV
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
+
           <div className="rounded-2xl border border-primary/20 bg-primary/5 p-3.5">
             <p className="text-xs font-bold text-primary">💡 ここがポイント</p>
             <p className="mt-1 text-xs text-ink/80">{current.highlight}</p>
           </div>
 
           <div className="flex justify-center gap-1.5 pt-2">
-            {STAFF_STEPS.map((_, i) => (
-              <span
-                key={i}
+            {STAFF_STEPS.map((st, i) => (
+              <button
+                key={st.title}
+                type="button"
+                onClick={() => setStep(i)}
+                aria-label={`ステップ ${i + 1}: ${st.title}`}
                 className={cn(
-                  "h-1.5 rounded-full transition-all",
-                  i === step ? "w-6 bg-primary" : "w-1.5 bg-border",
+                  "h-2 rounded-full transition-all",
+                  i === step ? "w-6 bg-primary" : "w-2 bg-border hover:bg-primary/40",
                 )}
               />
             ))}
@@ -132,7 +280,7 @@ function StaffWalkthroughDialog({
           <div className="flex items-center justify-between gap-3 pt-2">
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleClose}
               className="text-xs font-bold text-muted-foreground hover:text-ink"
             >
               スキップ
@@ -286,7 +434,11 @@ function ManageShelvesDialog({
   const handleRemoveShelf = (shelfName: string) => {
     const count = items.filter((it) => it.shelf === shelfName && it.status !== "returned").length;
     if (count > 0) {
-      if (!confirm(`この棚には現在【${count}件】の落とし物が保管されています。\n削除すると落とし物の保管場所が未定になりますが、本当に削除しますか？`)) {
+      if (
+        !confirm(
+          `この棚には現在【${count}件】の落とし物が保管されています。\n削除すると落とし物の保管場所が未定になりますが、本当に削除しますか？`,
+        )
+      ) {
         return;
       }
     }
@@ -331,7 +483,9 @@ function ManageShelvesDialog({
           <Input
             value={inputName}
             onChange={(e) => setInputName(e.target.value)}
-            placeholder={tab === "shelves" ? "新しい棚名（例: 生徒指導室ロッカー）" : "新しい場所名（例: 弓道場、第2グラウンド）"}
+            placeholder={
+              tab === "shelves" ? "新しい棚名（例: 生徒指導室ロッカー）" : "新しい場所名（例: 弓道場、第2グラウンド）"
+            }
             className="flex-1 text-xs"
           />
           <Button type="submit" size="sm" className="rounded-full text-xs font-bold">
@@ -350,7 +504,10 @@ function ManageShelvesDialog({
                   {customShelves.map((sh) => {
                     const count = items.filter((it) => it.shelf === sh && it.status !== "returned").length;
                     return (
-                      <li key={sh} className="flex items-center justify-between rounded-xl border border-border bg-muted/20 px-3 py-2 text-xs">
+                      <li
+                        key={sh}
+                        className="flex items-center justify-between rounded-xl border border-border bg-muted/20 px-3 py-2 text-xs"
+                      >
                         <span className="font-bold text-ink">
                           {sh} {count > 0 && <span className="text-xs font-normal text-primary">({count}件保管中)</span>}
                         </span>
@@ -384,7 +541,10 @@ function ManageShelvesDialog({
               ) : (
                 <ul className="space-y-1.5">
                   {customPlaces.map((pl) => (
-                    <li key={pl} className="flex items-center justify-between rounded-xl border border-border bg-muted/20 px-3 py-2 text-xs">
+                    <li
+                      key={pl}
+                      className="flex items-center justify-between rounded-xl border border-border bg-muted/20 px-3 py-2 text-xs"
+                    >
                       <span className="font-bold text-ink">{pl}</span>
                       <Button
                         variant="ghost"

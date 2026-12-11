@@ -1,75 +1,60 @@
+import { useState, useRef, useId } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
 import {
-  ImagePlus,
-  Loader2,
-  Pencil,
   PenLine,
-  RefreshCw,
   Search,
-  Sparkles,
-  Trash2,
   UserPlus,
+  RefreshCw,
+  Sparkles,
+  Loader2,
+  Trash2,
+  Pencil,
+  ImagePlus,
+  ShieldCheck,
 } from "lucide-react";
-import { useRef, useState } from "react";
-import { toast } from "sonner";
-import { KaeruSays, PageTitle } from "@/components/okaeri/bits";
-import { DrawPad, type DrawPadHandle } from "@/components/okaeri/DrawPad";
 import { Button } from "@/components/ui/button";
-import { compareHandwriting, type HandwritingMatch } from "@/lib/ai.functions";
+import { PageTitle, KaeruSays } from "@/components/okaeri/bits";
+import { DrawPad, type DrawPadHandle } from "@/components/okaeri/DrawPad";
 import { Tx, useApp } from "@/lib/app-state";
 import { CLASSROOMS, SPECIAL_PLACES } from "@/lib/classrooms";
+import { compareHandwriting } from "@/lib/ai.functions";
+import {
+  ownSamples,
+  rankHandwriting,
+  type ScoredHandwriting,
+} from "@/lib/handwriting";
 import type { TKey } from "@/lib/i18n/extra";
-import { ownSamples, rankHandwriting } from "@/lib/handwriting";
-import { fileToDataUrl } from "@/lib/image";
 import { cn } from "@/lib/utils";
 
-const DESCRIPTION = "誰の字か調べたい筆跡と、登録された文字をAIが見比べて、持ち主の候補を探します。";
-
 export const Route = createFileRoute("/handwriting")({
-  head: () => ({
-    meta: [
-      { title: "この筆跡、誰の？ — OKAERI" },
-      { name: "description", content: DESCRIPTION },
-      { property: "og:title", content: "この筆跡、誰の？ — OKAERI" },
-      { property: "og:description", content: DESCRIPTION },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-  }),
   component: HandwritingPage,
 });
+
+type RankedMatch = ReturnType<typeof rankHandwriting>[number];
 
 const PROMPTS: TKey[] = ["hw_prompt1", "hw_prompt2", "hw_prompt3", "hw_prompt4", "hw_prompt5"];
 const FORTUNES: TKey[] = ["hw_fortune1", "hw_fortune2", "hw_fortune3"];
 
 function PhotoButton({ onPick }: { onPick: (url: string) => void }) {
   const ref = useRef<HTMLInputElement>(null);
-  const { ts } = useApp();
   return (
     <>
       <input
         ref={ref}
         type="file"
         accept="image/*"
-        capture="environment"
-        aria-label={ts("hw_upload")}
-        className="sr-only"
-        tabIndex={-1}
-        onChange={async (e) => {
+        className="hidden"
+        onChange={(e) => {
           const f = e.target.files?.[0];
-          if (f) {
-            try {
-              onPick(await fileToDataUrl(f, 900, 0.8));
-            } catch {
-              toast.error(ts("ai_error"));
-            }
-          }
+          if (!f) return;
+          const reader = new FileReader();
+          reader.onload = () => typeof reader.result === "string" && onPick(reader.result);
+          reader.readAsDataURL(f);
           e.target.value = "";
         }}
       />
-      <Button type="button" variant="outline" onClick={() => ref.current?.click()} className="w-full">
-        <ImagePlus aria-hidden className="mr-2 size-4" />
+      <Button type="button" variant="outline" size="sm" onClick={() => ref.current?.click()} className="rounded-full">
+        <ImagePlus className="size-4 mr-1" aria-hidden />
         <Tx k="hw_upload" />
       </Button>
     </>
@@ -77,250 +62,237 @@ function PhotoButton({ onPick }: { onPick: (url: string) => void }) {
 }
 
 function HandwritingPage() {
-  const { samples, addSample, removeSample, ts, settings, user } = useApp();
-  const compare = useServerFn(compareHandwriting);
-
-  // 2タブ切り替え: 'search' (調べる) | 'register' (登録する)
+  const { samples, user, addSample, removeSample, ts } = useApp();
   const [tab, setTab] = useState<"search" | "register">("search");
 
-  const mine = user ? ownSamples(samples, user.id) : [];
-  const eligible = samples.filter((s) => s.ownerId);
-
-  // 照合用ステート
-  const targetPad = useRef<DrawPadHandle>(null);
+  // 調べる（照合）状態
   const [targetPhoto, setTargetPhoto] = useState<string>();
   const [targetInk, setTargetInk] = useState(false);
-  const [place, setPlace] = useState("");
+  const targetPad = useRef<DrawPadHandle>(null);
+  const [foundPlace, setFoundPlace] = useState("");
   const [busy, setBusy] = useState(false);
-  const [matches, setMatches] = useState<HandwritingMatch[] | null>(null);
+  const [matches, setMatches] = useState<RankedMatch[] | null>(null);
 
-  // 登録用ステート
-  const regPad = useRef<DrawPadHandle>(null);
+  // 登録状態
+  const [promptIndex, setPromptIndex] = useState(0);
   const [regPhoto, setRegPhoto] = useState<string>();
   const [regInk, setRegInk] = useState(false);
+  const regPad = useRef<DrawPadHandle>(null);
   const [editing, setEditing] = useState<string>();
-  const [promptIndex, setPromptIndex] = useState(0);
   const [fortune, setFortune] = useState<TKey>();
 
-  const prompt = PROMPTS[promptIndex] ?? "hw_prompt1";
+  const placeSelectId = useId();
+  const mine = user ? ownSamples(samples, user.id) : [];
 
-  // 登録処理
-  const register = () => {
-    const image = regPhoto ?? regPad.current?.toDataUrl();
-    if (!user || !image) {
-      toast.error(ts("post_required"));
-      return;
-    }
-    addSample(image, editing);
-    setEditing(undefined);
-    setRegPhoto(undefined);
-    regPad.current?.clear();
-    setRegInk(false);
-    setMatches(null);
-    setFortune(FORTUNES[Math.floor(Math.random() * FORTUNES.length)] ?? "hw_fortune1");
-    toast.success(ts("hw_saved"));
-  };
+  // 照合の実行
+  const runSearch = async () => {
+    const query = targetPhoto || targetPad.current?.toDataUrl();
+    if (!query) return;
 
-  // 照合実行
-  const run = async () => {
-    const target = targetPhoto ?? targetPad.current?.toDataUrl();
-    if (!target || !eligible.length) {
-      toast.error(ts("hw_need"));
-      return;
-    }
     setBusy(true);
     setMatches(null);
+
     try {
-      const all: HandwritingMatch[] = [];
-      for (let offset = 0; offset < eligible.length; offset += 8) {
-        const res = await compare({
-          data: {
-            target,
-            samples: eligible.slice(offset, offset + 8).map((s) => ({ id: s.id, image: s.image })),
-            lang: settings.lang,
-          },
-        });
-        if (!res.matches.length) throw new Error(res.error ?? "empty");
-        all.push(...res.matches);
+      const candidates = samples.map((s) => ({ id: s.id, image: s.image }));
+      const BATCH = 8;
+      const allResults: ScoredHandwriting[] = [];
+
+      for (let i = 0; i < candidates.length; i += BATCH) {
+        const slice = candidates.slice(i, i + BATCH);
+        const res = await compareHandwriting({ data: { query, candidates: slice } });
+        allResults.push(...res.matches);
       }
-      setMatches(all);
+
+      const ranked = rankHandwriting(allResults, samples, foundPlace);
+      setMatches(ranked);
     } catch {
-      toast.error(ts("ai_error"));
+      setMatches([]);
     } finally {
       setBusy(false);
     }
   };
 
-  const ranked = matches ? rankHandwriting(matches, eligible, place) : [];
+  // 登録の実行
+  const handleRegister = () => {
+    const img = regPhoto || regPad.current?.toDataUrl();
+    if (!img) return;
+
+    addSample(img, editing);
+
+    setRegPhoto(undefined);
+    regPad.current?.clear();
+    setRegInk(false);
+    setEditing(undefined);
+
+    const picked = FORTUNES[Math.floor(Math.random() * FORTUNES.length)] ?? "hw_fortune1";
+    setFortune(picked);
+  };
 
   return (
-    <div className="mx-auto max-w-2xl py-2">
+    <div className="mx-auto max-w-2xl space-y-6">
+      {/* 画面見出し */}
       <PageTitle k="hw_title" desc="hw_desc" icon={PenLine} />
 
-      {/* タブ切り替え（調べる / 登録する） */}
-      <div className="mb-6 flex rounded-2xl bg-muted p-1">
+      {/* 安心表示カード */}
+      <div className="rounded-2xl border border-sky/30 bg-sky-soft/60 p-4 space-y-2 text-xs text-ink">
+        <div className="flex items-start gap-2">
+          <ShieldCheck className="size-4 shrink-0 text-primary mt-0.5" aria-hidden />
+          <p className="leading-relaxed">
+            <Tx k="hw_disclaimer" />
+          </p>
+        </div>
+        <p className="text-muted-foreground leading-normal pl-6">
+          <Tx k="hw_privacy" />
+        </p>
+      </div>
+
+      {/* タブ切り替えボタン */}
+      <div className="grid grid-cols-2 gap-1 rounded-2xl bg-muted p-1" role="tablist">
         <button
           type="button"
+          role="tab"
+          aria-selected={tab === "search"}
           onClick={() => setTab("search")}
           className={cn(
-            "flex flex-1 items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-bold transition-all",
-            tab === "search"
-              ? "bg-card text-primary shadow-soft"
-              : "text-muted-foreground hover:text-ink"
+            "flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold transition-all",
+            tab === "search" ? "bg-card text-primary shadow-soft" : "text-muted-foreground hover:text-ink"
           )}
         >
           <Search className="size-4" aria-hidden />
-          誰の字か調べる
+          <span>🔍 <Tx k="hw_tabSearch" /></span>
         </button>
         <button
           type="button"
+          role="tab"
+          aria-selected={tab === "register"}
           onClick={() => setTab("register")}
           className={cn(
-            "flex flex-1 items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-bold transition-all",
-            tab === "register"
-              ? "bg-card text-primary shadow-soft"
-              : "text-muted-foreground hover:text-ink"
+            "flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-bold transition-all",
+            tab === "register" ? "bg-card text-primary shadow-soft" : "text-muted-foreground hover:text-ink"
           )}
         >
-          <PenLine className="size-4" aria-hidden />
-          自分の字を登録する
+          <UserPlus className="size-4" aria-hidden />
+          <span>✍️ <Tx k="hw_tabRegister" /></span>
+          {mine.length > 0 && (
+            <span className="ml-1 rounded-full bg-found-soft px-2 py-0.5 text-xs text-found-strong">
+              {mine.length}
+            </span>
+          )}
         </button>
       </div>
 
       {/* タブ1: 誰の字か調べる */}
       {tab === "search" && (
-        <section aria-labelledby="target-h" className="space-y-4">
-          <KaeruSays k="say_fukurou" who="fukurou" pose={busy || matches ? "magnifier" : undefined} />
-
-          <div className="card-soft p-5">
-            <h2 id="target-h" className="mb-3 flex items-center gap-2 text-base font-bold text-ink">
+        <section aria-labelledby="target-h" className="space-y-4 rounded-3xl border border-border bg-card p-5 shadow-soft">
+          <div>
+            <h2 id="target-h" className="flex items-center gap-2 text-lg font-bold text-ink">
               <Search className="size-5 text-primary" aria-hidden />
               <Tx k="hw_target" />
             </h2>
-
-            <fieldset disabled={busy} className="space-y-3">
-              {targetPhoto ? (
-                <div className="relative">
-                  <img src={targetPhoto} alt="" className="max-h-56 w-full rounded-lg bg-muted object-contain" />
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="icon"
-                    onClick={() => {
-                      setTargetPhoto(undefined);
-                      setMatches(null);
-                    }}
-                    className="absolute right-2 top-2"
-                    aria-label={ts("match_clear")}
-                  >
-                    <Trash2 className="size-4" />
-                  </Button>
-                </div>
-              ) : (
-                <>
-                  <PhotoButton
-                    onPick={(url) => {
-                      setTargetPhoto(url);
-                      setMatches(null);
-                    }}
-                  />
-                  <p className="text-center text-xs text-muted-foreground">
-                    <Tx k="hw_or" />
-                  </p>
-                  <DrawPad
-                    ref={targetPad}
-                    onInk={(has) => {
-                      setTargetInk(has);
-                      setMatches(null);
-                    }}
-                  />
-                </>
-              )}
-
-              <div>
-                <label htmlFor="hw-place" className="mb-1 block text-sm font-bold text-ink">
-                  <Tx k="hw_place" />
-                </label>
-                <select
-                  id="hw-place"
-                  value={place}
-                  onChange={(e) => setPlace(e.target.value)}
-                  className="w-full rounded-xl border border-input bg-card px-3 py-2 text-sm text-ink"
-                >
-                  <option value="">{ts("hw_placeUnknown")}</option>
-                  <optgroup label={ts("post_classrooms")}>
-                    {CLASSROOMS.map((r) => (
-                      <option key={r} value={r}>
-                        {r}
-                      </option>
-                    ))}
-                  </optgroup>
-                  <optgroup label={ts("post_otherPlaces")}>
-                    {SPECIAL_PLACES.map((r) => (
-                      <option key={r} value={r}>
-                        {ts(r)}
-                      </option>
-                    ))}
-                  </optgroup>
-                </select>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  <Tx k="hw_placeHint" />
-                </p>
-              </div>
-            </fieldset>
-
-            <Button
-              type="button"
-              onClick={run}
-              disabled={busy || !eligible.length || (!targetPhoto && !targetInk)}
-              className="mt-4 w-full"
-            >
-              {busy ? <Loader2 className="mr-2 size-4 animate-spin" aria-hidden /> : <Search className="mr-2 size-4" aria-hidden />}
-              <Tx k={busy ? "match_running" : "hw_run"} />
-            </Button>
-
-            {!eligible.length && (
-              <p className="mt-2 text-xs font-bold text-lost-strong">
-                <Tx k="hw_need" />
-              </p>
-            )}
+            <p className="mt-1 text-xs text-muted-foreground">
+              <Tx k="hw_about" />
+            </p>
           </div>
 
-          {matches && (
-            <div className="card-soft p-5" aria-live="polite">
-              <h3 className="mb-3 text-base font-bold text-ink">
-                <Tx k="hw_results" />
-              </h3>
-              <ol className="space-y-2">
-                {ranked.map((m, i) => (
-                  <li
-                    key={m.id}
-                    className={cn(
-                      "rounded-xl border p-3 transition-colors",
-                      i === 0 ? "border-primary bg-primary-soft/50" : "border-border bg-card"
-                    )}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-ink">
-                        {i + 1}. {m.cls} {m.name}
-                      </span>
-                      <span className="font-bold text-primary">{m.score}%</span>
-                    </div>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      <Tx k="match_similar" />
-                    </p>
-                    {m.sameClass && (
-                      <p className="mt-1 text-xs font-bold text-found-strong">
-                        <Tx k="hw_classHint" />
-                      </p>
-                    )}
-                    {m.reason && <p className="mt-1 text-xs text-muted-foreground">{m.reason}</p>}
-                  </li>
+          <KaeruSays k="say_fukurou" who="fukurou" pose={busy || matches ? "magnifier" : undefined} />
+
+          {/* 写真または手書きパレット */}
+          <div className="space-y-2">
+            {targetPhoto ? (
+              <div className="relative rounded-2xl border border-border overflow-hidden bg-muted/40 p-2 text-center">
+                <img src={targetPhoto} alt="query" className="mx-auto max-h-56 object-contain rounded-xl" />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    setTargetPhoto(undefined);
+                    setMatches(null);
+                  }}
+                  className="absolute right-3 top-3 rounded-full"
+                >
+                  <Trash2 className="size-4 mr-1" aria-hidden />
+                  <Tx k="match_clear" />
+                </Button>
+              </div>
+            ) : (
+              <DrawPad ref={targetPad} onInk={(has) => { setTargetInk(has); setMatches(null); }} />
+            )}
+
+            <div className="flex items-center justify-between pt-1">
+              <PhotoButton onPick={(url) => { setTargetPhoto(url); setMatches(null); }} />
+              <span className="text-xs text-muted-foreground"><Tx k="hw_or" /></span>
+            </div>
+          </div>
+
+          {/* 拾得場所 */}
+          <div className="space-y-1 pt-2">
+            <label htmlFor={placeSelectId} className="block text-xs font-bold text-ink">
+              <Tx k="hw_place" />
+            </label>
+            <select
+              id={placeSelectId}
+              value={foundPlace}
+              onChange={(e) => setFoundPlace(e.target.value)}
+              className="w-full rounded-xl border border-input bg-background p-2.5 text-sm text-ink"
+            >
+              <option value="">{ts("hw_placeUnknown")}</option>
+              <optgroup label={ts("post_classrooms")}>
+                {CLASSROOMS.map((c) => (
+                  <option key={c} value={c}>{c}</option>
                 ))}
-              </ol>
-              <p className="mt-3 text-xs text-muted-foreground">
-                <Tx k="hw_disclaimer" />
-              </p>
+              </optgroup>
+              <optgroup label={ts("post_otherPlaces")}>
+                {SPECIAL_PLACES.map((p) => (
+                  <option key={p} value={ts(p)}>{ts(p)}</option>
+                ))}
+              </optgroup>
+            </select>
+            <p className="text-[11px] text-muted-foreground"><Tx k="hw_placeHint" /></p>
+          </div>
+
+          {/* 照合ボタン */}
+          <Button
+            type="button"
+            disabled={busy || (!targetPhoto && !targetInk)}
+            onClick={runSearch}
+            className="w-full rounded-full py-6 text-base font-bold"
+          >
+            {busy ? <Loader2 className="size-5 mr-2 animate-spin" aria-hidden /> : <Search className="size-5 mr-2" aria-hidden />}
+            <Tx k={busy ? "match_running" : "hw_run"} />
+          </Button>
+
+          {/* 照合結果 */}
+          {matches && (
+            <div className="space-y-3 pt-3 border-t border-border">
+              <h3 className="text-sm font-bold text-ink"><Tx k="hw_results" /></h3>
+              {matches.length === 0 ? (
+                <p className="text-xs text-muted-foreground"><Tx k="hw_need" /></p>
+              ) : (
+                <div className="space-y-2">
+                  {matches.slice(0, 5).map((m) => (
+                    <div
+                      key={m.id}
+                      className="flex items-start justify-between gap-3 rounded-2xl border border-border/80 bg-muted/40 p-3"
+                    >
+                      <div className="space-y-0.5">
+                        <p className="text-sm font-bold text-ink">{m.cls} {m.name}</p>
+                        {m.sameClass && (
+                          <p className="text-xs font-bold text-found-strong"><Tx k="hw_classHint" /></p>
+                        )}
+                        {m.reason && (
+                          <p className="text-xs text-muted-foreground">{m.reason}</p>
+                        )}
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-bold text-primary">
+                          {ts("match_score", { n: Math.round(m.score) })}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </section>
@@ -328,180 +300,150 @@ function HandwritingPage() {
 
       {/* タブ2: 自分の字を登録する */}
       {tab === "register" && (
-        <section aria-labelledby="reg-h" className="space-y-4">
-          <div className="card-soft p-5">
-            <h2 id="reg-h" className="mb-1 flex items-center gap-2 text-base font-bold text-ink">
+        <section aria-labelledby="reg-h" className="space-y-4 rounded-3xl border border-border bg-card p-5 shadow-soft">
+          <div>
+            <h2 id="reg-h" className="flex items-center gap-2 text-lg font-bold text-ink">
               <UserPlus className="size-5 text-found-strong" aria-hidden />
               <Tx k="hw_regTitle" />
             </h2>
-            <p className="mb-3 text-xs text-muted-foreground">
+            <p className="mt-1 text-xs text-muted-foreground">
               <Tx k="hw_regDesc" />
             </p>
+          </div>
 
-            <div className="mb-4 inline-block rounded-full bg-primary-soft px-3 py-1 text-xs font-bold text-primary">
-              {user?.cls} {user?.name}
-            </div>
-
-            <div className="space-y-3">
-              <div>
-                <label htmlFor="hw-prompt" className="mb-1 block text-sm font-bold text-ink">
-                  <Tx k="hw_prompt" />
-                </label>
-                <div className="flex items-center gap-2">
-                  <select
-                    id="hw-prompt"
-                    value={promptIndex}
-                    onChange={(e) => setPromptIndex(Number(e.target.value))}
-                    className="min-w-0 flex-1 rounded-xl border border-input bg-card px-3 py-2 text-sm text-ink"
-                  >
-                    {PROMPTS.map((k, i) => (
-                      <option key={k} value={i}>
-                        {ts(k)}
-                      </option>
-                    ))}
-                  </select>
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    type="button"
-                    title={ts("hw_promptNext")}
-                    aria-label={ts("hw_promptNext")}
-                    onClick={() => setPromptIndex((i) => (i + 1) % PROMPTS.length)}
-                  >
-                    <RefreshCw className="size-4" />
-                  </Button>
-                </div>
-                <p className="mt-2 rounded-lg bg-muted px-3 py-2 text-center text-sm font-bold text-ink">
-                  「<Tx k={prompt} />」
-                </p>
+          {/* おみくじ結果表示 */}
+          {fortune && (
+            <div className="rounded-2xl border border-accent/40 bg-accent-soft/60 p-4 text-center space-y-1">
+              <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-accent">
+                <Sparkles className="size-4" aria-hidden />
+                <span><Tx k="hw_fortune" /></span>
               </div>
+              <p className="text-sm font-bold text-ink"><Tx k={fortune} /></p>
+              <p className="text-[10px] text-muted-foreground"><Tx k="hw_fortuneNote" /></p>
+            </div>
+          )}
 
-              {regPhoto ? (
-                <div className="relative">
-                  <img src={regPhoto} alt="" className="max-h-48 w-full rounded-lg bg-muted object-contain" />
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    size="icon"
-                    onClick={() => setRegPhoto(undefined)}
-                    className="absolute right-2 top-2"
-                    aria-label={ts("match_clear")}
-                  >
-                    <Trash2 className="size-4" />
-                  </Button>
-                </div>
-              ) : (
-                <DrawPad ref={regPad} onInk={setRegInk} />
-              )}
-
-              <PhotoButton onPick={setRegPhoto} />
-
+          {/* お題切り替え */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-bold text-ink"><Tx k="hw_prompt" /></span>
               <Button
                 type="button"
-                onClick={register}
-                disabled={!user || (!regPhoto && !regInk) || busy}
-                className="w-full"
+                variant="ghost"
+                size="sm"
+                className="h-7 text-xs text-muted-foreground"
+                onClick={() => setPromptIndex((i) => (i + 1) % PROMPTS.length)}
               >
-                <UserPlus className="mr-2 size-4" aria-hidden />
-                <Tx k={editing ? "hw_update" : "hw_save"} />
+                <RefreshCw className="size-3 mr-1" aria-hidden />
+                <Tx k="hw_promptNext" />
               </Button>
+            </div>
+            <p className="rounded-xl bg-muted/60 p-2.5 text-xs font-bold text-ink">
+              <Tx k={PROMPTS[promptIndex] ?? "hw_prompt1"} />
+            </p>
+          </div>
 
+          {/* 写真または手書きパレット */}
+          <div className="space-y-2">
+            {regPhoto ? (
+              <div className="relative rounded-2xl border border-border overflow-hidden bg-muted/40 p-2 text-center">
+                <img src={regPhoto} alt="sample" className="mx-auto max-h-56 object-contain rounded-xl" />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setRegPhoto(undefined)}
+                  className="absolute right-3 top-3 rounded-full"
+                >
+                  <Trash2 className="size-4 mr-1" aria-hidden />
+                  <Tx k="match_clear" />
+                </Button>
+              </div>
+            ) : (
+              <DrawPad ref={regPad} onInk={setRegInk} />
+            )}
+
+            <div className="flex items-center justify-between pt-1">
+              <PhotoButton onPick={setRegPhoto} />
               {editing && (
                 <Button
                   type="button"
                   variant="ghost"
-                  className="w-full"
+                  size="sm"
                   onClick={() => {
                     setEditing(undefined);
                     setRegPhoto(undefined);
                     regPad.current?.clear();
                     setRegInk(false);
                   }}
+                  className="text-xs text-muted-foreground"
                 >
                   <Tx k="hw_cancel" />
                 </Button>
               )}
             </div>
-
-            {/* おみくじ結果 */}
-            {fortune && (
-              <div className="mt-4 rounded-xl border border-accent/40 bg-accent/10 p-4" aria-live="polite">
-                <KaeruSays k="hw_savedSmile" who="inu" pose="smile" />
-                <h3 className="mt-2 flex items-center gap-1.5 text-sm font-bold text-ink">
-                  <Sparkles className="size-4 text-accent" aria-hidden />
-                  <Tx k="hw_fortune" />
-                </h3>
-                <p className="mt-1 text-sm font-bold text-ink">
-                  <Tx k={fortune} />
-                </p>
-                <p className="mt-1 text-[0.7rem] text-muted-foreground">
-                  <Tx k="hw_fortuneNote" />
-                </p>
-              </div>
-            )}
           </div>
 
+          {/* 登録・更新ボタン */}
+          <Button
+            type="button"
+            disabled={!regPhoto && !regInk}
+            onClick={handleRegister}
+            className="w-full rounded-full py-6 text-base font-bold"
+          >
+            <UserPlus className="size-5 mr-2" aria-hidden />
+            <Tx k={editing ? "hw_update" : "hw_save"} />
+          </Button>
+
           {/* 登録済みサンプル一覧 */}
-          <div className="card-soft p-5">
-            <h3 className="mb-2 text-sm font-bold text-ink">
+          <div className="space-y-3 pt-3 border-t border-border">
+            <h3 className="text-sm font-bold text-ink">
               <Tx k="hw_count" vars={{ n: mine.length }} />
             </h3>
             {mine.length === 0 ? (
-              <p className="text-xs text-muted-foreground">まだ登録された筆跡がありません。</p>
+              <p className="text-xs text-muted-foreground"><Tx k="hw_need" /></p>
             ) : (
-              <ul className="grid grid-cols-2 gap-2">
-                {mine.map((s, i) => (
-                  <li key={s.id} className="overflow-hidden rounded-lg border border-border bg-card p-2">
-                    <img src={s.image} alt="" className="aspect-[64/26] w-full object-contain" />
-                    <div className="mt-1 flex items-center justify-between">
-                      <span className="text-xs font-bold text-ink">#{i + 1}</span>
-                      <div className="flex gap-1">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="size-7"
-                          disabled={busy}
-                          onClick={() => {
-                            setEditing(s.id);
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {mine.map((s, idx) => (
+                  <div key={s.id} className="relative rounded-2xl border border-border bg-card p-2 text-center shadow-xs">
+                    <img src={s.image} alt={`sample-${idx}`} className="h-24 w-full object-contain rounded-xl bg-muted/30" />
+                    <div className="mt-2 flex items-center justify-center gap-1">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="size-7"
+                        onClick={() => {
+                          setEditing(s.id);
+                          setRegPhoto(s.image);
+                          window.scrollTo({ top: 0, behavior: "smooth" });
+                        }}
+                      >
+                        <Pencil className="size-3.5 text-muted-foreground" aria-hidden />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="size-7 text-lost-strong"
+                        onClick={() => {
+                          removeSample(s.id);
+                          if (editing === s.id) {
+                            setEditing(undefined);
                             setRegPhoto(undefined);
-                            regPad.current?.clear();
-                            setRegInk(false);
-                            setFortune(undefined);
-                          }}
-                        >
-                          <Pencil className="size-3.5" />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="size-7 text-destructive hover:bg-destructive/10"
-                          disabled={busy}
-                          onClick={() => {
-                            removeSample(s.id);
-                            setMatches(null);
-                            if (editing === s.id) {
-                              setEditing(undefined);
-                              setRegPhoto(undefined);
-                            }
-                          }}
-                        >
-                          <Trash2 className="size-3.5" />
-                        </Button>
-                      </div>
+                          }
+                        }}
+                      >
+                        <Trash2 className="size-3.5" aria-hidden />
+                      </Button>
                     </div>
-                  </li>
+                  </div>
                 ))}
-              </ul>
+              </div>
             )}
           </div>
         </section>
       )}
-
-      <p className="mt-6 border-t border-border pt-4 text-xs text-muted-foreground">
-        <Tx k="hw_privacy" />
-      </p>
     </div>
   );
 }

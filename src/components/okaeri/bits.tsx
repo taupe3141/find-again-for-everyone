@@ -16,7 +16,7 @@ import {
   Home as HomeIcon,
   type LucideIcon,
 } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import kaeru from "@/assets/kaeru.png";
 import tsubame from "@/assets/tsubame.png";
 import fukurou from "@/assets/fukurou.png";
@@ -107,10 +107,11 @@ export function itemImageSrc(item: Item): string | undefined {
 }
 
 export function ItemImage({ item, className }: { item: Item; className?: string }) {
-  const { locPlain, isTeacher } = useApp();
+  const { locPlain, user } = useApp();
+  const isTeacher = user?.role === "teacher";
+  const shouldBlur = item.valuable && !isTeacher;
   const src = itemImageSrc(item);
   const Icon = CATEGORY_ICON[item.category];
-  const shouldBlur = Boolean(item.valuable && !isTeacher);
 
   return (
     <div className={cn("relative overflow-hidden bg-muted", className)}>
@@ -130,8 +131,10 @@ export function ItemImage({ item, className }: { item: Item; className?: string 
           {!item.valuable && <Icon className={cn("size-12", item.kind === "lost" ? "text-lost-strong" : "text-found-strong")} aria-hidden />}
         </div>
       )}
-      {item.valuable && (
-        <div className="absolute inset-0 flex items-center justify-center bg-card/30">
+
+      {/* 生徒のみ中央に大きな盾アイコンでしっかり隠す（先生にはバッジを出さず鮮明な写真のみ） */}
+      {item.valuable && shouldBlur && (
+        <div className="absolute inset-0 flex items-center justify-center bg-card/40">
           <span className="flex size-12 items-center justify-center rounded-full bg-card shadow-soft">
             <Shield className="size-6 text-ink" aria-hidden />
           </span>
@@ -141,36 +144,11 @@ export function ItemImage({ item, className }: { item: Item; className?: string 
   );
 }
 
-export function KaeruSays({
-  k,
-  className,
-  children,
-  who = "kaeru",
-  pose,
-}: {
-  pose?: keyof typeof POSE_SRC | undefined;
-  k: TKey;
-  className?: string | undefined;
-  children?: ReactNode;
-  who?: Mascot;
-}) {
-  const fallback = MASCOT_SRC[who] ?? kaeru;
-  const initial = pose && POSE_SRC[pose] ? POSE_SRC[pose] : fallback;
-  const [src, setSrc] = useState(initial);
-
-  useEffect(() => {
-    setSrc(pose && POSE_SRC[pose] ? POSE_SRC[pose] : fallback);
-  }, [pose, who, fallback]);
-
+export function KaeruSays({ k, className, children, who = "kaeru", pose }: { pose?: keyof typeof POSE_SRC | undefined; k: TKey; className?: string | undefined; children?: ReactNode; who?: Mascot }) {
   return (
     <div className={cn("flex items-end gap-3", className)}>
       <span className="flex size-16 shrink-0 items-end justify-center sm:size-[4.5rem]">
-        <img
-          src={src}
-          alt=""
-          onError={() => setSrc(fallback)}
-          className="max-h-full max-w-full object-contain"
-        />
+        <img src={pose ? POSE_SRC[pose] : MASCOT_SRC[who]} alt="" className="max-h-full max-w-full object-contain" />
       </span>
       <div className="relative flex-1 rounded-2xl rounded-bl-sm border border-found/40 bg-found-soft px-4 py-3 text-sm">
         <p className="text-ink">
