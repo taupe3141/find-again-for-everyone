@@ -1,4 +1,5 @@
 import { createContext, Fragment, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { supabase } from "@/integrations/supabase/client";
 import { fill, isLang, LANG_LOCALE, LANGS, parseRuby, stripRuby, type Lang } from "./i18n";
 import type { TKey } from "./i18n/extra";
 import { lookup } from "./i18n/lookup";
@@ -35,6 +36,25 @@ function save(key: string, value: unknown) {
     localStorage.setItem(key, JSON.stringify(value));
   } catch (e) {
     console.warn("OKAERI: could not save", key, e);
+  }
+}
+
+// Supabase の okaeri_items テーブルに1件保存・更新する
+async function syncItemToSupabase(item: Item) {
+  try {
+    const client = supabase as unknown as {
+      from: (table: string) => {
+        upsert: (values: { id: string; data: Item; updated_at: string }) => Promise<{ error: unknown }>;
+      };
+    };
+    const { error } = await client.from("okaeri_items").upsert({
+      id: item.id,
+      data: item,
+      updated_at: new Date().toISOString(),
+    });
+    if (error) console.warn("OKAERI: Supabase sync error", error);
+  } catch (e) {
+    console.warn("OKAERI: Supabase connection skipped", e);
   }
 }
 
@@ -114,6 +134,36 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (guess) setSettings((p) => ({ ...p, lang: guess }));
     }
     setHydrated(true);
+
+    // Supabase から全端末共通の落とし物データを読み込む
+    (async () => {
+      try {
+        const client = supabase as unknown as {
+          from: (table: string) => {
+            select: (cols: string) => {
+              order: (col: string, opts: { ascending: boolean }) => Promise<{ data: Array<{ data: Item }> | null; error: unknown }>;
+            };
+          };
+        };
+        const { data, error } = await client
+          .from("okaeri_items")
+          .select("data")
+          .order("updated_at", { ascending: false });
+
+        if (!error && data && data.length > 0) {
+          const remoteItems = data.map((row) => row.data);
+          setItems(remoteItems);
+        } else if (!error && data && data.length === 0) {
+          // 初回起動時：Supabaseが空なら初期サンプルデータを登録する
+          const seeds = makeSeedItems();
+          for (const seed of seeds) {
+            await syncItemToSupabase(seed);
+          }
+        }
+      } catch (e) {
+        console.warn("OKAERI: Failed to fetch items from Supabase", e);
+      }
+    })();
   }, []);
 
   useEffect(() => { if (hydrated) save(K.items, items); }, [hydrated, items]);
@@ -140,7 +190,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const pushNotice = useCallback((type: NoticeType, itemId?: string, to?: string, score?: number) => {
     setNotices((p) => [{ id: uid(), type, itemId, date: today(), read: false, to, score }, ...p]);
   }, []);
-  const patch = (id: string, f: (i: Item) => Item) => setItems((p) => p.map((x) => (x.id === id ? f(x) : x)));
+
+  const patch = useCallback((id: string, f: (i: Item) => Item) => {
+    setItems((p) =>
+      p.map((x) => {
+        if (x.id !== id) return x;
+        const updated = f(x);
+        void syncItemToSupabase(updated);
+        return updated;
+      }),
+    );
+  }, []);
 
   const allShelves = useMemo(() => Array.from(new Set([...SHELVES, ...customShelves])), [customShelves]);
 
@@ -222,6 +282,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           comments: [],
         };
         setItems((p) => [item, ...p]);
+        void syncItemToSupabase(item);
         pushNotice("posted", id, user?.id);
         for (const m of findMatches(item, items)) {
           if (item.kind === "found") {
@@ -247,20 +308,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       toggleClaim: (itemId) => {
         const it = items.find((x) => x.id === itemId);
         const next = !it?.claimedByMe;
-        setItems((p) =>
-          p.map((x) =>
-            x.id === itemId
-              ? {
-                  ...x,
-                  claimedByMe: next,
-                  claims: Math.max(0, x.claims + (next ? 1 : -1)),
-                  claimants: next && user
-                    ? [...(x.claimants ?? []).filter((c) => c.id !== user.id), user]
-                    : (x.claimants ?? []).filter((c) => c.id !== user?.id),
-                }
-              : x,
-          ),
-        );
+        patch(itemId, (x) => ({
+          ...x,
+          claimedByMe: next,
+          claims: Math.max(0, x.claims + (next ? 1 : -1)),
+          claimants: next && user
+            ? [...(x.claimants ?? []).filter((c) => c.id !== user.id), user]
+            : (x.claimants ?? []).filter((c) => c.id !== user?.id),
+        }));
         if (next) pushNotice("claim", itemId);
         return next;
       },
@@ -278,7 +333,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setSamples((p) => p.filter((s) => s.id !== id));
       },
     };
-  }, [hydrated, items, notices, samples, settings, user, furiganaOn, pushNotice, customShelves, customPlaces, allShelves, addCustomShelf, removeCustomShelf, addCustomPlace, removeCustomPlace]);
+  }, [hydrated, items, notices, samples, settings, user, furiganaOn, pushNotice, patch, customShelves, customPlaces, allShelves, addCustomShelf, removeCustomShelf, addCustomPlace, removeCustomPlace]);
 
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }
