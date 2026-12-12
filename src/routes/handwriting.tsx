@@ -1,5 +1,6 @@
 import { useState, useRef, useId } from "react";
 import { createFileRoute } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import {
   PenLine,
   Search,
@@ -12,6 +13,7 @@ import {
   ImagePlus,
   ShieldCheck,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { PageTitle, KaeruSays } from "@/components/okaeri/bits";
 import { DrawPad, type DrawPadHandle } from "@/components/okaeri/DrawPad";
@@ -62,7 +64,8 @@ function PhotoButton({ onPick }: { onPick: (url: string) => void }) {
 }
 
 function HandwritingPage() {
-  const { samples, user, addSample, removeSample, ts } = useApp();
+  const { samples, user, addSample, removeSample, ts, settings } = useApp();
+  const runCompareFn = useServerFn(compareHandwriting);
   const [tab, setTab] = useState<"search" | "register">("search");
 
   // 調べる（照合）状態
@@ -89,6 +92,11 @@ function HandwritingPage() {
     const query = targetPhoto || targetPad.current?.toDataUrl();
     if (!query) return;
 
+    if (samples.length === 0) {
+      toast.error("比較できる筆跡サンプルがまだ登録されていません");
+      return;
+    }
+
     setBusy(true);
     setMatches(null);
 
@@ -99,13 +107,24 @@ function HandwritingPage() {
 
       for (let i = 0; i < candidates.length; i += BATCH) {
         const slice = candidates.slice(i, i + BATCH);
-        const res = await compareHandwriting({ data: { query, candidates: slice } });
+        const res = await runCompareFn({
+          data: {
+            target: query,
+            samples: slice,
+            lang: settings.lang,
+          },
+        });
+        if (res.error) {
+          throw new Error(res.error);
+        }
         allResults.push(...res.matches);
       }
 
       const ranked = rankHandwriting(allResults, samples, foundPlace);
       setMatches(ranked);
-    } catch {
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      toast.error(`筆跡照合エラー: ${msg}`);
       setMatches([]);
     } finally {
       setBusy(false);

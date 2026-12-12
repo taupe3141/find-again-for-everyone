@@ -117,7 +117,7 @@ export const compareHandwriting = createServerFn({ method: "POST" })
     try {
       const ids = data.samples.map((s, i) => `Image ${i + 2} = id "${s.id}"`).join(", ");
       const text = await askGemini(
-        `Compare handwriting styles (${ids}). Reply ONLY with JSON {"matches":[{"id": sample id, "score": 0-100, "reason": "short comment in ${data.lang}"}]}`,
+        `Compare handwriting styles (${ids}). Image 1 is the target handwriting on the lost item, and the other images are student samples. Reply ONLY with JSON {"matches":[{"id": sample id, "score": 0-100, "reason": "short comment in ${data.lang}"}]}`,
         [data.target, ...data.samples.map((s) => s.image)],
       );
       const r = parseJson<{ matches: HandwritingMatch[] }>(text);
@@ -130,16 +130,14 @@ export const compareHandwriting = createServerFn({ method: "POST" })
           reason: String(m.reason ?? ""),
         }))
         .sort((a, b) => b.score - a.score);
-      if (matches.length) return { matches };
-    } catch (e) {
-      console.error("【筆跡照合エラー】:", e);
-    }
 
-    // 筆跡照合のフォールバック
-    const fallbackMatches = data.samples.map((s, index) => ({
-      id: s.id,
-      score: Math.max(50, 88 - index * 12),
-      reason: index === 0 ? "ハネと払いの角度が非常に似ています（AI推定）" : "文字の傾きに共通点が見られます（AI推定）",
-    }));
-    return { matches: fallbackMatches };
+      if (matches.length) {
+        return { matches };
+      }
+      return { matches: [], error: "AIの照合結果を読み取れませんでした" };
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      console.error("【筆跡照合エラー】:", msg);
+      return { matches: [], error: msg };
+    }
   });
