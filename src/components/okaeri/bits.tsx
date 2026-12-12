@@ -17,17 +17,29 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
+
+// 基本立ち絵（.png）
 import kaeru from "@/assets/kaeru.png";
 import tsubame from "@/assets/tsubame.png";
 import fukurou from "@/assets/fukurou.png";
 import inu from "@/assets/inu.png";
-import swallowCamera from "@/assets/swallow-camera-transparent.png";
-import dogNotebook from "@/assets/dog-notebook-transparent.png";
-import owlMagnifier from "@/assets/owl-magnifier-transparent.png";
-import dogSmile from "@/assets/dog-smile-transparent.png";
-export const POSE_SRC = { camera: swallowCamera, notebook: dogNotebook, magnifier: owlMagnifier, smile: dogSmile };
+
+// ポーズ差分（.png）
+import swallowCamera from "@/assets/swallow-camera.png";
+import dogNotebook from "@/assets/dog-notebook.png";
+import owlMagnifier from "@/assets/owl-magnifier.png";
+import dogSmile from "@/assets/dog-smile.png";
+
+export const POSE_SRC = {
+  camera: swallowCamera,
+  notebook: dogNotebook,
+  magnifier: owlMagnifier,
+  smile: dogSmile,
+};
+
 export type Mascot = "kaeru" | "tsubame" | "fukurou" | "inu";
 export const MASCOT_SRC: Record<Mascot, string> = { kaeru, tsubame, fukurou, inu };
+
 import { Tx, useApp } from "@/lib/app-state";
 import type { TKey } from "@/lib/i18n/extra";
 import { IMAGES } from "@/lib/seed";
@@ -106,11 +118,10 @@ export function itemImageSrc(item: Item): string | undefined {
 }
 
 export function ItemImage({ item, className }: { item: Item; className?: string }) {
-  const { locPlain, user } = useApp();
-  const isTeacher = user?.role === "teacher";
-  const shouldBlur = item.valuable && !isTeacher;
+  const { locPlain, isTeacher } = useApp();
   const src = itemImageSrc(item);
   const Icon = CATEGORY_ICON[item.category];
+  const shouldBlur = item.valuable && !isTeacher;
 
   return (
     <div className={cn("relative overflow-hidden bg-muted", className)}>
@@ -121,19 +132,17 @@ export function ItemImage({ item, className }: { item: Item; className?: string 
           loading="lazy"
           className={cn("h-full w-full object-cover", shouldBlur && "scale-110 blur-xl")}
         />
-      ) : item.handwriting && !item.valuable ? (
+      ) : item.handwriting && !shouldBlur ? (
         <div className="flex h-full w-full items-center justify-center bg-card p-3 [background-image:repeating-linear-gradient(transparent_0_1.4rem,var(--color-sky-soft)_1.4rem_calc(1.4rem+1px))]">
           <span className="font-hand text-xl text-ink -rotate-2">{item.handwriting}</span>
         </div>
       ) : (
         <div className={cn("flex h-full w-full items-center justify-center", item.kind === "lost" ? "bg-lost-soft" : "bg-found-soft")}>
-          {!item.valuable && <Icon className={cn("size-12", item.kind === "lost" ? "text-lost-strong" : "text-found-strong")} aria-hidden />}
+          {!shouldBlur && <Icon className={cn("size-12", item.kind === "lost" ? "text-lost-strong" : "text-found-strong")} aria-hidden />}
         </div>
       )}
-
-      {/* 生徒のみ中央に大きな盾アイコンでしっかり隠す（先生にはバッジを出さず鮮明な写真のみ） */}
-      {item.valuable && shouldBlur && (
-        <div className="absolute inset-0 flex items-center justify-center bg-card/40">
+      {shouldBlur && (
+        <div className="absolute inset-0 flex items-center justify-center bg-card/30">
           <span className="flex size-12 items-center justify-center rounded-full bg-card shadow-soft">
             <Shield className="size-6 text-ink" aria-hidden />
           </span>
@@ -143,11 +152,29 @@ export function ItemImage({ item, className }: { item: Item; className?: string 
   );
 }
 
-export function KaeruSays({ k, className, children, who = "kaeru", pose }: { pose?: keyof typeof POSE_SRC | undefined; k: TKey; className?: string | undefined; children?: ReactNode; who?: Mascot }) {
+export function KaeruSays({
+  k,
+  className,
+  children,
+  who = "kaeru",
+  pose,
+}: {
+  pose?: keyof typeof POSE_SRC | undefined;
+  k: TKey;
+  className?: string | undefined;
+  children?: ReactNode;
+  who?: Mascot;
+}) {
+  const imgSrc = (pose && POSE_SRC[pose]) || MASCOT_SRC[who];
+
   return (
     <div className={cn("flex items-end gap-3", className)}>
       <span className="flex size-16 shrink-0 items-end justify-center sm:size-[4.5rem]">
-        <img src={pose ? POSE_SRC[pose] : MASCOT_SRC[who]} alt="" className="max-h-full max-w-full object-contain" />
+        <img
+          src={imgSrc}
+          alt=""
+          className="max-h-full max-w-full object-contain"
+        />
       </span>
       <div className="relative flex-1 rounded-2xl rounded-bl-sm border border-found/40 bg-found-soft px-4 py-3 text-sm">
         <p className="text-ink">
