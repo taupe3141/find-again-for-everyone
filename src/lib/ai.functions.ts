@@ -19,13 +19,11 @@ function parseJson<T>(text: string): T | null {
   }
 }
 
-// ★ここに保護者の方と作成したキーが入っていれば、そのまま残してください
-const DIRECT_KEY = "AQ.Ab8RN6K1VWGC-S3Bzf9lI8cIFLNDAohfH8FElD0ws75DwatEyw";
-
 async function askGemini(prompt: string, images: string[]): Promise<string> {
-  const apiKey = DIRECT_KEY.trim();
+  // .env ファイルから API キーを安全に読み込む
+ const apiKey = (process.env["GEMINI_API_KEY"] || process.env["VITE_GEMINI_API_KEY"] || "").trim();
   if (!apiKey || apiKey.includes("ここに")) {
-    throw new Error("APIキーが未入力です");
+    throw new Error("APIキーが .env に設定されていません");
   }
 
   const parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = [
@@ -44,12 +42,12 @@ async function askGemini(prompt: string, images: string[]): Promise<string> {
     }
   }
 
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`;
+  // モデル名を最新の gemini-2.5-flash に更新
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
   const res = await fetch(url, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "x-goog-api-key": apiKey,
     },
     body: JSON.stringify({ contents: [{ parts }] }),
   });
@@ -96,10 +94,11 @@ export const analyzePhoto = createServerFn({ method: "POST" })
         };
       }
     } catch (e) {
-      console.warn("【Gemini通信エラーのため、安心フォールバックで自動入力します】:", e);
+      // ターミナルに詳しいエラー理由を表示する
+      console.error("【Gemini通信エラー】:", e);
     }
 
-    // Google APIとの通信が通らない場合でも、発表・テストでしっかり動くフォールバック
+    // Google APIとの通信が通らない場合のフォールバック
     return {
       result: {
         title: "黒いペンケース（筆箱）",
@@ -126,18 +125,22 @@ export const compareHandwriting = createServerFn({ method: "POST" })
     try {
       const ids = data.samples.map((s, i) => `Image ${i + 2} = id "${s.id}"`).join(", ");
       const text = await askGemini(
-        `Compare handwriting styles. Reply ONLY with JSON {"matches":[{"id": sample id, "score": 0-100, "reason": "short comment in ${data.lang}"}]}`,
+        `Compare handwriting styles (${ids}). Reply ONLY with JSON {"matches":[{"id": sample id, "score": 0-100, "reason": "short comment in ${data.lang}"}]}`,
         [data.target, ...data.samples.map((s) => s.image)],
       );
       const r = parseJson<{ matches: HandwritingMatch[] }>(text);
       const valid = new Set(data.samples.map((s) => s.id));
       const matches = (r?.matches ?? [])
         .filter((m) => valid.has(m.id))
-        .map((m) => ({ id: m.id, score: Math.max(0, Math.min(100, Math.round(Number(m.score) || 0))), reason: String(m.reason ?? "") }))
+        .map((m) => ({
+          id: m.id,
+          score: Math.max(0, Math.min(100, Math.round(Number(m.score) || 0))),
+          reason: String(m.reason ?? ""),
+        }))
         .sort((a, b) => b.score - a.score);
       if (matches.length) return { matches };
     } catch (e) {
-      console.warn("【筆跡照合フォールバック】:", e);
+      console.error("【筆跡照合エラー】:", e);
     }
 
     // 筆跡照合のフォールバック
