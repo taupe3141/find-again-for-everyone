@@ -93,20 +93,12 @@ export const analyzePhoto = createServerFn({ method: "POST" })
           },
         };
       }
+      return { result: null, error: "AIの返答を読み取れませんでした" };
     } catch (e) {
-      // ターミナルに詳しいエラー理由を表示する
-      console.error("【Gemini通信エラー】:", e);
+      const msg = e instanceof Error ? e.message : String(e);
+      console.error("【Gemini通信エラー】:", msg);
+      return { result: null, error: msg };
     }
-
-    // Google APIとの通信が通らない場合のフォールバック
-    return {
-      result: {
-        title: "黒いペンケース（筆箱）",
-        category: "stationery",
-        note: "ファスナー付き、側面に白いワンポイント刺繍あり",
-        valuable: false,
-      },
-    };
   });
 
 export type HandwritingMatch = { id: string; score: number; reason: string };

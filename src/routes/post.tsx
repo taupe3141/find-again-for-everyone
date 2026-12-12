@@ -74,17 +74,21 @@ function PostPage() {
   const runAi = async (image: string) => {
     setAi("busy");
     try {
-      const { result } = await analyze({ data: { image, lang: settings.lang } });
-      if (!result) throw new Error("no result");
+      const { result, error } = await analyze({ data: { image, lang: settings.lang } });
+      if (error || !result) {
+        toast.error(`AIエラー: ${error ?? "結果が空です"}`);
+        setAi("idle");
+        return;
+      }
       setTitle(result.title);
       setCategory(result.category as Category);
       setNote(result.note);
       if (!lost) setValuable(result.valuable);
       setAi("done");
       toast.success(ts("ai_done"));
-    } catch {
+    } catch (e) {
       setAi("idle");
-      toast.error(ts("ai_error"));
+      toast.error(`通信エラー: ${e instanceof Error ? e.message : String(e)}`);
     }
   };
 
