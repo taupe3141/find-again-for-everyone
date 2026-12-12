@@ -42,8 +42,8 @@ async function askGemini(prompt: string, images: string[]): Promise<string> {
     }
   }
 
-  // モデル名を最新の gemini-2.5-flash に更新
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+  // モデル名を最新の gemini-3.5-flash-lite に更新
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`;
   const res = await fetch(url, {
     method: "POST",
     headers: {
