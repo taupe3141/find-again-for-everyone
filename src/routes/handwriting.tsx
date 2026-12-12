@@ -178,7 +178,7 @@ function HandwritingPage() {
           )}
         >
           <Search className="size-4" aria-hidden />
-          <span>🔍 <Tx k="hw_tabSearch" /></span>
+          <span><Tx k="hw_tabSearch" /></span>
         </button>
         <button
           type="button"
@@ -191,7 +191,7 @@ function HandwritingPage() {
           )}
         >
           <UserPlus className="size-4" aria-hidden />
-          <span>✍️ <Tx k="hw_tabRegister" /></span>
+          <span><Tx k="hw_tabRegister" /></span>
           {mine.length > 0 && (
             <span className="ml-1 rounded-full bg-found-soft px-2 py-0.5 text-xs text-found-strong">
               {mine.length}

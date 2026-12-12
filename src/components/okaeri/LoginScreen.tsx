@@ -7,7 +7,7 @@ import { CLASSROOMS } from "@/lib/classrooms";
 import type { Role } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-const TEACHER_PIN = "2026";
+const TEACHER_PIN = "1234";
 
 export function LoginScreen() {
   const navigate = useNavigate();
