@@ -70,13 +70,7 @@ const STAFF_STEPS = [
 ];
 
 // 先生用ウォークスルーモーダル
-function StaffWalkthroughDialog({
-  open,
-  onClose,
-}: {
-  open: boolean;
-  onClose: () => void;
-}) {
+function StaffWalkthroughDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [step, setStep] = useState(0);
 
   const handleClose = () => {
@@ -302,17 +296,7 @@ function StaffWalkthroughDialog({
   );
 }
 
-// 初期デフォルト保管棚
-const DEFAULT_SHELVES = [
-  "職員室 棚A（貴重品）",
-  "職員室 棚B（衣類・タオル）",
-  "職員室 棚C（文具・小物）",
-  "職員室 金庫（現金・定期）",
-  "保健室前 BOX",
-  ...CLASSROOMS,
-];
-
-// 初期デフォルト場所（特別教室）
+// 初期デフォルト場所（特別教室）※ DEFAULT_SHELVES より先に定義する
 const DEFAULT_SPECIAL_PLACES = [
   "体育館",
   "グラウンド",
@@ -329,57 +313,80 @@ const DEFAULT_SPECIAL_PLACES = [
   "部室棟",
 ];
 
+// 初期デフォルト保管棚（職員室前ショーケース、職員室内、各教室、特別教室）
+const DEFAULT_SHELVES = [
+  "職員室前ショーケース",
+  "職員室内",
+  ...CLASSROOMS,
+  ...DEFAULT_SPECIAL_PLACES,
+];
+
 // localStorage用のキー
 const STORAGE_SHELVES_KEY = "okaeri_custom_shelves";
 const STORAGE_PLACES_KEY = "okaeri_custom_places";
 
-// 保管棚フック
+// 保管棚フック（すべての棚を自由に追加・削除可能）
 function useCustomShelves() {
-  const [shelves, setShelves] = useState<string[]>(() => {
-    if (typeof window === "undefined") return [];
+  const [shelves, setShelves] = useState<string[]>(DEFAULT_SHELVES);
+
+  // 画面表示後に保存データを読み込む
+  useEffect(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_SHELVES_KEY);
-      return saved ? JSON.parse(saved) : [];
+      const saved = JSON.parse(localStorage.getItem(STORAGE_SHELVES_KEY) ?? "null");
+      if (Array.isArray(saved)) setShelves(saved);
     } catch {
-      return [];
+      // 壊れたデータは無視して初期値を使う
     }
-  });
+  }, []);
+
+  const save = (next: string[]) => {
+    setShelves(next);
+    localStorage.setItem(STORAGE_SHELVES_KEY, JSON.stringify(next));
+  };
 
   const addShelf = (name: string) => {
     const trimmed = name.trim();
     if (!trimmed) return false;
-    if (DEFAULT_SHELVES.includes(trimmed) || shelves.includes(trimmed)) {
+    if (shelves.includes(trimmed)) {
       toast.error("その棚名は既に登録されています");
       return false;
     }
-    const next = [...shelves, trimmed];
-    setShelves(next);
-    localStorage.setItem(STORAGE_SHELVES_KEY, JSON.stringify(next));
+    save([...shelves, trimmed]);
     toast.success(`「${trimmed}」を追加しました`);
     return true;
   };
 
   const removeShelf = (name: string) => {
-    const next = shelves.filter((s) => s !== name);
-    setShelves(next);
-    localStorage.setItem(STORAGE_SHELVES_KEY, JSON.stringify(next));
+    save(shelves.filter((s) => s !== name));
     toast.success(`「${name}」を削除しました`);
   };
 
-  return { shelves, addShelf, removeShelf };
+  // 初期リストに戻すリセット機能
+  const resetShelves = () => {
+    save(DEFAULT_SHELVES);
+    toast.success("保管棚を初期リストにリセットしました");
+  };
+
+  return { shelves, addShelf, removeShelf, resetShelves };
 }
 
 // 拾得場所フック
 function useCustomPlaces() {
-  const [places, setPlaces] = useState<string[]>(() => {
-    if (typeof window === "undefined") return [];
+  const [places, setPlaces] = useState<string[]>([]);
+
+  useEffect(() => {
     try {
-      const saved = localStorage.getItem(STORAGE_PLACES_KEY);
-      return saved ? JSON.parse(saved) : [];
+      const saved = JSON.parse(localStorage.getItem(STORAGE_PLACES_KEY) ?? "null");
+      if (Array.isArray(saved)) setPlaces(saved);
     } catch {
-      return [];
+      // 壊れたデータは無視する
     }
-  });
+  }, []);
+
+  const save = (next: string[]) => {
+    setPlaces(next);
+    localStorage.setItem(STORAGE_PLACES_KEY, JSON.stringify(next));
+  };
 
   const addPlace = (name: string) => {
     const trimmed = name.trim();
@@ -388,17 +395,13 @@ function useCustomPlaces() {
       toast.error("その場所は既に登録されています");
       return false;
     }
-    const next = [...places, trimmed];
-    setPlaces(next);
-    localStorage.setItem(STORAGE_PLACES_KEY, JSON.stringify(next));
+    save([...places, trimmed]);
     toast.success(`「${trimmed}」を追加しました`);
     return true;
   };
 
   const removePlace = (name: string) => {
-    const next = places.filter((p) => p !== name);
-    setPlaces(next);
-    localStorage.setItem(STORAGE_PLACES_KEY, JSON.stringify(next));
+    save(places.filter((p) => p !== name));
     toast.success(`「${name}」を削除しました`);
   };
 
@@ -410,14 +413,16 @@ function ManageShelvesDialog({
   open,
   onClose,
   items,
+  shelfStore,
 }: {
   open: boolean;
   onClose: () => void;
   items: Item[];
+  shelfStore: ReturnType<typeof useCustomShelves>;
 }) {
-  const { ts } = useApp();
+  const { ts, setShelf } = useApp();
   const [tab, setTab] = useState<"shelves" | "places">("shelves");
-  const { shelves: customShelves, addShelf, removeShelf } = useCustomShelves();
+  const { shelves: customShelves, addShelf, removeShelf, resetShelves } = shelfStore;
   const { places: customPlaces, addPlace, removePlace } = useCustomPlaces();
   const [inputName, setInputName] = useState("");
 
@@ -432,17 +437,22 @@ function ManageShelvesDialog({
   };
 
   const handleRemoveShelf = (shelfName: string) => {
-    const count = items.filter((it) => it.shelf === shelfName && it.status !== "returned").length;
-    if (count > 0) {
+    const stored = items.filter((it) => it.shelf === shelfName && it.status !== "returned");
+    if (stored.length > 0) {
       if (
         !confirm(
-          `この棚には現在【${count}件】の落とし物が保管されています。\n削除すると落とし物の保管場所が未定になりますが、本当に削除しますか？`,
+          `この棚には現在【${stored.length}件】の落とし物が保管されています。\n削除すると落とし物の保管場所が未定になりますが、本当に削除しますか？`,
         )
       ) {
         return;
       }
     }
+    stored.forEach((it) => setShelf(it.id, ""));
     removeShelf(shelfName);
+  };
+
+  const handleReset = () => {
+    if (confirm("保管棚を初期リストに戻しますか？")) resetShelves();
   };
 
   return (
@@ -496,9 +506,9 @@ function ManageShelvesDialog({
         <div className="mt-4 max-h-64 space-y-2 overflow-y-auto pr-1">
           {tab === "shelves" ? (
             <>
-              <p className="text-xs font-bold text-muted-foreground">追加した棚（削除可能）</p>
+              <p className="text-xs font-bold text-muted-foreground">登録中の棚（削除可能）</p>
               {customShelves.length === 0 ? (
-                <p className="py-2 text-xs text-muted-foreground">独自に追加された棚はありません。</p>
+                <p className="py-2 text-xs text-muted-foreground">登録されている棚はありません。</p>
               ) : (
                 <ul className="space-y-1.5">
                   {customShelves.map((sh) => {
@@ -509,12 +519,14 @@ function ManageShelvesDialog({
                         className="flex items-center justify-between rounded-xl border border-border bg-muted/20 px-3 py-2 text-xs"
                       >
                         <span className="font-bold text-ink">
-                          {sh} {count > 0 && <span className="text-xs font-normal text-primary">({count}件保管中)</span>}
+                          {shelfLabel(sh, ts)}{" "}
+                          {count > 0 && <span className="text-xs font-normal text-primary">({count}件保管中)</span>}
                         </span>
                         <Button
                           variant="ghost"
                           size="icon"
                           onClick={() => handleRemoveShelf(sh)}
+                          aria-label={`${shelfLabel(sh, ts)}を削除`}
                           className="size-7 text-muted-foreground hover:text-destructive"
                         >
                           <Trash2 className="size-3.5" />
@@ -524,14 +536,9 @@ function ManageShelvesDialog({
                   })}
                 </ul>
               )}
-              <p className="mt-4 text-xs font-bold text-muted-foreground">標準の保管棚（固定）</p>
-              <div className="flex flex-wrap gap-1.5">
-                {DEFAULT_SHELVES.slice(0, 10).map((sh) => (
-                  <span key={sh} className="rounded-lg bg-muted px-2.5 py-1 text-xs text-muted-foreground">
-                    {shelfLabel(sh, ts)}
-                  </span>
-                ))}
-              </div>
+              <Button variant="outline" size="sm" onClick={handleReset} className="rounded-full text-xs">
+                初期リストに戻す
+              </Button>
             </>
           ) : (
             <>
@@ -550,6 +557,7 @@ function ManageShelvesDialog({
                         variant="ghost"
                         size="icon"
                         onClick={() => removePlace(pl)}
+                        aria-label={`${pl}を削除`}
                         className="size-7 text-muted-foreground hover:text-destructive"
                       >
                         <Trash2 className="size-3.5" />
@@ -655,7 +663,8 @@ function ReturnForm({ item, onDone }: { item: Item; onDone: () => void }) {
 
 function StaffPage() {
   const { isTeacher, items, setShelf, ts, locPlain } = useApp();
-  const { shelves: customShelves } = useCustomShelves();
+  const shelfStore = useCustomShelves();
+  const { shelves } = shelfStore;
   const [shelfFilter, setShelfFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "returned">("all");
@@ -664,6 +673,17 @@ function StaffPage() {
   const [manageOpen, setManageOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const [viewMode, setViewMode] = useState<"card" | "table">("card");
+
+  // 生徒が「見つけた場所の教卓」で保管している場合はその教室名を返す
+  function getItemEffectiveShelf(item: Item): string {
+    if (item.shelf) return item.shelf;
+    if (item.storedAt === "spot") return locPlain(item.place);
+    return "";
+  }
+
+  // 棚の選択肢（一覧にない教室名も表示できるようにする）
+  const shelfOptions = (item: Item) =>
+    Array.from(new Set([...shelves, getItemEffectiveShelf(item)])).filter(Boolean);
 
   // 初回のみ自動で使い方ガイドを表示（未読時）
   useEffect(() => {
@@ -674,7 +694,10 @@ function StaffPage() {
     }
   }, [isTeacher]);
 
-  const allShelves = Array.from(new Set([...DEFAULT_SHELVES, ...customShelves]));
+  // 絞り込みボタンには、落とし物がある棚だけを表示
+  const shelfChips = shelves.filter(
+    (sh) => sh === shelfFilter || items.some((it) => getItemEffectiveShelf(it) === sh),
+  );
 
   if (!isTeacher) {
     return (
@@ -696,11 +719,15 @@ function StaffPage() {
 
   // 検索・絞り込みロジック
   const filtered = items.filter((it) => {
+    const effShelf = getItemEffectiveShelf(it);
+
     // 保管棚フィルター
-    if (shelfFilter === "unset") {
-      if (it.shelf || it.status === "returned") return false;
-    } else if (shelfFilter !== "all") {
-      if (it.shelf !== shelfFilter) return false;
+    if (shelfFilter !== "all") {
+      if (shelfFilter === "unset") {
+        if (effShelf) return false;
+      } else {
+        if (effShelf !== shelfFilter) return false;
+      }
     }
 
     // 状態フィルター（すべて / 保管中・未返却 / 返却済み）
@@ -713,7 +740,7 @@ function StaffPage() {
       const titleMatch = locPlain(it.title).toLowerCase().includes(q);
       const noteMatch = locPlain(it.note).toLowerCase().includes(q);
       const placeMatch = locPlain(it.place).toLowerCase().includes(q);
-      const shelfMatch = (it.shelf ? shelfLabel(it.shelf, ts) : "").toLowerCase().includes(q);
+      const shelfMatch = (effShelf ? shelfLabel(effShelf, ts) : "").toLowerCase().includes(q);
       const finderMatch = `${it.finder?.cls ?? ""} ${it.finder?.name ?? ""}`.toLowerCase().includes(q);
       const receiverMatch = `${it.returnedTo?.cls ?? ""} ${it.returnedTo?.name ?? ""}`.toLowerCase().includes(q);
       const categoryMatch = `${it.category} ${ts(`cat_${it.category}`)}`.toLowerCase().includes(q);
@@ -735,24 +762,28 @@ function StaffPage() {
   });
 
   const handleExportCSV = () => {
+    const cell = (v: string) => `"${v.replace(/"/g, '""')}"`;
     const headers = ["品名", "カテゴリ", "状態", "発見日", "発見場所", "保管場所", "拾得者", "返却先"];
-    const rows = filtered.map((it) => [
-      `"${locPlain(it.title).replace(/"/g, '""')}"`,
-      it.category,
-      it.status,
-      it.date,
-      `"${locPlain(it.place).replace(/"/g, '""')}"`,
-      `"${it.shelf ? shelfLabel(it.shelf, ts) : "未定"}"`,
-      `"${who(it.finder) ?? ""}"`,
-      `"${who(it.returnedTo) ?? ""}"`,
-    ]);
+    const rows = filtered.map((it) => {
+      const effShelf = getItemEffectiveShelf(it);
+      return [
+        cell(locPlain(it.title)),
+        cell(ts(`cat_${it.category}`)),
+        cell(it.status === "returned" ? "返却済み" : it.status),
+        cell(String(it.date)),
+        cell(locPlain(it.place)),
+        cell(effShelf ? shelfLabel(effShelf, ts) : "未定"),
+        cell(who(it.finder) ?? ""),
+        cell(who(it.returnedTo) ?? ""),
+      ];
+    });
 
     const csvContent = "\uFEFF" + [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `落とし物台帳_${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `落とし物台帳_${new Date().toLocaleDateString("sv-SE")}.csv`;
     link.click();
     URL.revokeObjectURL(url);
     toast.success("CSVファイルをダウンロードしました");
@@ -768,7 +799,12 @@ function StaffPage() {
       <StaffWalkthroughDialog open={guideOpen} onClose={() => setGuideOpen(false)} />
 
       {/* 棚・場所管理モーダル */}
-      <ManageShelvesDialog open={manageOpen} onClose={() => setManageOpen(false)} items={items} />
+      <ManageShelvesDialog
+        open={manageOpen}
+        onClose={() => setManageOpen(false)}
+        items={items}
+        shelfStore={shelfStore}
+      />
 
       {/* ヘッダー・アクション */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -907,10 +943,10 @@ function StaffPage() {
               shelfFilter === "unset" ? "bg-primary text-primary-foreground" : "text-ink hover:bg-muted",
             )}
           >
-            棚未定 ({items.filter((it) => !it.shelf && it.status !== "returned").length})
+            棚未定 ({items.filter((it) => !getItemEffectiveShelf(it)).length})
           </button>
-          {allShelves.slice(0, 5).map((sh) => {
-            const count = items.filter((it) => it.shelf === sh).length;
+          {shelfChips.map((sh) => {
+            const count = items.filter((it) => getItemEffectiveShelf(it) === sh).length;
             return (
               <button
                 key={sh}
@@ -975,6 +1011,7 @@ function StaffPage() {
               const isChanging = changingShelfId === item.id;
               const isReturning = returningId === item.id;
               const noteText = locPlain(item.note);
+              const currentShelf = getItemEffectiveShelf(item);
 
               return (
                 <article
@@ -1038,29 +1075,38 @@ function StaffPage() {
                       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3">
                         <div className="flex items-center gap-2">
                           <span className="text-xs font-bold text-muted-foreground">保管棚:</span>
-                          <span className={cn("text-xs font-bold", item.shelf ? "text-ink" : "text-destructive")}>
-                            {item.shelf ? shelfLabel(item.shelf, ts) : "未定（棚を指定してください）"}
+                          <span className={cn("text-xs font-bold", currentShelf ? "text-ink" : "text-destructive")}>
+                            {currentShelf ? (
+                              <>
+                                {shelfLabel(currentShelf, ts)}
+                                {!item.shelf && item.storedAt === "spot" && (
+                                  <span className="ml-1.5 rounded-full bg-accent-soft px-2 py-0.5 text-[0.7rem] font-bold text-accent-foreground">
+                                    教室保管中
+                                  </span>
+                                )}
+                              </>
+                            ) : (
+                              "未定（棚を指定してください）"
+                            )}
                           </span>
                           {!isReturned && (
                             <button
                               type="button"
                               onClick={() => setChangingShelfId(isChanging ? null : item.id)}
-                              className="ml-1 text-xs font-bold text-primary hover:underline"
+                              className="rounded-lg border border-border px-2 py-0.5 text-xs font-bold text-ink hover:bg-muted"
                             >
                               {isChanging ? "閉じる" : "変更"}
                             </button>
                           )}
                         </div>
-
                         {!isReturned && (
                           <Button
                             size="sm"
-                            variant={isReturning ? "outline" : "default"}
+                            variant="outline"
                             onClick={() => setReturningId(isReturning ? null : item.id)}
-                            className="rounded-full text-xs font-bold"
+                            className="h-7 rounded-full text-xs font-bold"
                           >
-                            <CheckCircle2 className="mr-1 size-3.5" />
-                            {isReturning ? "キャンセル" : "返却を記録"}
+                            返却記録
                           </Button>
                         )}
                       </div>
@@ -1069,31 +1115,26 @@ function StaffPage() {
                       {isChanging && (
                         <div className="mt-2 flex items-center gap-2 rounded-xl bg-muted/40 p-2">
                           <select
-                            value={item.shelf ?? ""}
+                            value={currentShelf}
                             onChange={(e) => {
                               setShelf(item.id, e.target.value);
                               setChangingShelfId(null);
                               toast.success("保管棚を更新しました");
                             }}
-                            className="flex-1 rounded-lg border border-border bg-card px-2 py-1 text-xs"
+                            className="flex-1 rounded-lg border border-border bg-card px-2.5 py-1 text-xs font-bold"
                           >
-                            <option value="">棚未定</option>
-                            {allShelves.map((sh) => (
+                            <option value="">未指定</option>
+                            {shelfOptions(item).map((sh) => (
                               <option key={sh} value={sh}>
                                 {shelfLabel(sh, ts)}
                               </option>
                             ))}
                           </select>
-                          <Button size="sm" variant="ghost" onClick={() => setChangingShelfId(null)} className="text-xs">
-                            完了
-                          </Button>
                         </div>
                       )}
 
                       {/* 返却フォーム */}
-                      {isReturning && (
-                        <ReturnForm item={item} onDone={() => setReturningId(null)} />
-                      )}
+                      {isReturning && <ReturnForm item={item} onDone={() => setReturningId(null)} />}
                     </div>
                   </div>
                 </article>
@@ -1117,7 +1158,7 @@ function StaffPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border/60">
-              {filtered.map((item) => {
+              {filtered.map((item: Item) => {
                 const CatIcon = CATEGORY_ICON[item.category];
                 const noteText = locPlain(item.note);
 
@@ -1151,7 +1192,7 @@ function StaffPage() {
                         <p className="text-muted-foreground">
                           <Loc v={item.place} />
                         </p>
-                         {item.storedAt && (
+                        {item.storedAt && (
                           <p className="text-[0.7rem] font-bold text-found-strong">
                             届出先: <Tx k={`store_${item.storedAt}` as any} />
                           </p>
@@ -1160,15 +1201,15 @@ function StaffPage() {
                       <td className="whitespace-nowrap p-3">
                         <select
                           disabled={item.status === "returned"}
-                          value={item.shelf ?? ""}
+                          value={getItemEffectiveShelf(item)}
                           onChange={(e) => {
                             setShelf(item.id, e.target.value);
                             toast.success("保管棚を更新しました");
                           }}
-                          className="rounded border border-border bg-card px-2 py-1 text-xs"
+                          className="rounded border border-border bg-card px-2 py-1 text-xs font-bold"
                         >
-                          <option value="">未定</option>
-                          {allShelves.map((sh) => (
+                          <option value="">未指定</option>
+                          {shelfOptions(item).map((sh) => (
                             <option key={sh} value={sh}>
                               {shelfLabel(sh, ts)}
                             </option>
