@@ -28,7 +28,7 @@ function createSupabaseFetch(supabaseUrl: string, supabaseKey: string): typeof f
 
 function createSupabaseClient() {
   const SUPABASE_URL = "https://uiqtjbrukmjtepbppaah.supabase.co";
-  const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_oAChHlXkeb7uDHPhnaaVYA_J70L3KhY";
+  const SUPABASE_PUBLISHABLE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVpcXRqYnJ1a21qdGVwYnBwYWFoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTcwODY4MTQsImV4cCI6MjExMjY2MjgxNH0.QoA8PoTrUv_UoQjLoW9jpUBwwursUUp0lIX8pInhCsc";
 
   return createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
     global: {
