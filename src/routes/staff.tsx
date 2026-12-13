@@ -1151,6 +1151,11 @@ function StaffPage() {
                         <p className="text-muted-foreground">
                           <Loc v={item.place} />
                         </p>
+                         {item.storedAt && (
+                          <p className="text-[0.7rem] font-bold text-found-strong">
+                            届出先: <Tx k={`store_${item.storedAt}` as any} />
+                          </p>
+                        )}
                       </td>
                       <td className="whitespace-nowrap p-3">
                         <select
