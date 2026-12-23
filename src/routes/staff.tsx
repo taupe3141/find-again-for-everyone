@@ -1022,22 +1022,14 @@ function StaffPage() {
                   )}
                 >
                   <div className="flex gap-4">
-                    <div className="relative size-20 shrink-0 overflow-hidden rounded-xl bg-muted">
-                      <ItemImage item={item} />
-                      {item.valuable && (
-                        <span className="absolute bottom-1 right-1 rounded-full bg-card/90 p-1 text-ink shadow-xs">
-                          <div className="relative size-20 shrink-0 overflow-hidden rounded-xl bg-muted">
-                             <ItemImage item={item} className="size-full" />
-                             {item.valuable && (
-                              <span className="absolute bottom-1 right-1 rounded-full bg-card/90 p-1 text-ink shadow-xs">
-                                <Shield className="size-3.5" />
-                                </span>
-                              )}
-                              </div>
-<Shield className="size-3.5" />
+                   <div className="relative size-20 shrink-0 overflow-hidden rounded-xl bg-muted">
+                    <ItemImage item={item} className="size-full" />
+                    {item.valuable && (
+                      <span className="absolute bottom-1 right-1 rounded-full bg-card/90 p-1 text-ink shadow-xs">
+                        <Shield className="size-3.5" />
                         </span>
                       )}
-                    </div>
+                  </div>
 
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
